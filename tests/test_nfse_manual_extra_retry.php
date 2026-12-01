@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use App\Config\NFSe as NFSeConfig;
+use App\Services\NFSe\NFSeErros;
 use App\Services\NFSe\NFSeService;
 use App\Models\NFSeEvento;
 
@@ -120,5 +121,39 @@ assertBoolSame(false, $recuperacaoEndereco->invoke($service, $semVinculo), 'DPS 
 $comProtocolo = $rejeicaoEndereco;
 $comProtocolo['protocolo'] = '123';
 assertBoolSame(false, $recuperacaoEndereco->invoke($service, $comProtocolo), 'DPS com protocolo nao pode usar recuperacao de rejeicao local.');
+
+$rejeicaoFiscal = $base;
+$rejeicaoFiscal['codigo_rejeicao'] = NFSeErros::mapearErroRetorno('E0160', 'Opção do Simples Nacional divergente.');
+assertBoolSame(true, $rejeicaoFiscal['codigo_rejeicao'] === 'E0160', 'E0160 deve preservar seu codigo fiscal.');
+assertBoolSame(true, str_contains(NFSeErros::getInstrucao('E0160'), 'contabilidade'), 'E0160 deve orientar a conferencia contabil.');
+assertBoolSame(false, in_array('E0160', NFSeErros::getCodigosRecuperaveis(), true), 'O cron nao deve reenviar E0160.');
+assertBoolSame(false, $method->invoke($service, $rejeicaoFiscal), 'E0160 nao pode liberar tentativa tecnica extra.');
+
+$rejeicaoLegada = $rejeicaoEndereco;
+$rejeicaoLegada['codigo_rejeicao'] = 'XML_INVALIDO';
+$rejeicaoLegada['motivo_rejeicao'] = 'Opção do Simples Nacional divergente.';
+$eventoFiscal = ['id' => 12, 'tipo_evento' => 'erro', 'codigo_retorno' => 'E0160'];
+$eventoEndereco = [
+    'id' => 11,
+    'tipo_evento' => 'erro',
+    'codigo_retorno' => 'E1235',
+    'mensagem' => $rejeicaoEndereco['motivo_rejeicao'],
+];
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([
+    ['id' => 13, 'tipo_evento' => 'numeracao', 'codigo_retorno' => null],
+    $eventoEndereco,
+    $eventoFiscal,
+]));
+assertBoolSame(false, $method->invoke($service, $rejeicaoLegada), 'E0160 legado mais recente deve impedir a tentativa tecnica extra.');
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([
+    ['id' => 13, 'tipo_evento' => 'reenvio_manual', 'codigo_retorno' => 'LIMITE_TECNICO'],
+    $eventoEndereco,
+    $eventoFiscal,
+]));
+assertBoolSame(false, $recuperacaoEndereco->invoke($service, $rejeicaoLegada), 'E0160 legado mais recente deve impedir a recuperacao de endereco.');
+
+$eventoEndereco['id'] = 14;
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([$eventoEndereco, $eventoFiscal]));
+assertBoolSame(true, $method->invoke($service, $rejeicaoLegada), 'E0160 antigo nao deve bloquear a correcao de uma rejeicao tecnica posterior.');
 
 echo "Teste de tentativa extra manual NFS-e passou.\n";

@@ -67,10 +67,18 @@ abstract class BaseReportModel extends Model
             return [];
         }
 
-        $dateField = $options['date_field'] ?? 'data_venci';
-        $dateColumn = in_array($dateField, ['data_venci', 'data_criada', 'data_pago'], true)
-            ? 'f.' . $dateField
-            : 'f.data_venci';
+        $caixa = $options['caixa'] ?? false;
+        $dateField = $caixa ? 'data_pago' : ($options['date_field'] ?? 'data_venci');
+        $dateColumn = 'f.' . (in_array($dateField, ['data_venci', 'data_criada', 'data_pago'], true) ? $dateField : 'data_venci');
+        $semDataPagamento = $options['sem_data_pagamento'] ?? false;
+        $dateWhere = "{$dateColumn} BETWEEN ? AND ?";
+        $dateParams = [$dataInicio, $dataFim];
+        if ($semDataPagamento) {
+            $dateWhere = '(f.data_pago IS NULL OR f.data_pago < ? OR f.data_pago > ?)';
+            $dateParams = ['1900-01-01', '2100-12-31'];
+        } elseif ($caixa) {
+            $dateWhere .= " AND f.data_pago BETWEEN '1900-01-01' AND '2100-12-31'";
+        }
 
         [$filialSql, $filialParams] = $this->buildFinanceiroVeiculoFilialSql(
             $options['filial_where'] ?? '',
@@ -88,11 +96,11 @@ abstract class BaseReportModel extends Model
         $itemWhere = "
             f.chave = ?
             AND f.tipo = ?
-            AND {$dateColumn} BETWEEN ? AND ?
+            AND {$dateWhere}
             {$filialSql}
             {$extraSql}
         ";
-        $itemParams = array_merge([$chave, $tipo, $dataInicio, $dataFim], $filialParams, $extraParams);
+        $itemParams = array_merge([$chave, $tipo], $dateParams, $filialParams, $extraParams);
 
         $fallbackWhere = $itemWhere;
         $fallbackParams = $itemParams;
@@ -101,7 +109,7 @@ abstract class BaseReportModel extends Model
         if ($veiculoId !== '') {
             $itemWhere .= ' AND fi.id_veiculo = ?';
             $itemParams[] = (int) $veiculoId;
-            $fallbackWhere .= ' AND f.id_veiculo = ?';
+            $fallbackWhere .= ' AND v.id = ?';
             $fallbackParams[] = (int) $veiculoId;
         }
 
@@ -113,19 +121,47 @@ abstract class BaseReportModel extends Model
             $fallbackParams[] = (int) $grupoId;
         }
 
+        $valorItem = 'fi.valor * (COALESCE(f.valor_total, f.valor_subtotal) / f.valor_subtotal)';
+        $veiculoFallback = 'f.id_veiculo';
+        $ordenacao = 'data_venci ASC, id_financeiro ASC, placa ASC';
+        if ($caixa) {
+            // O acumulado inclui todos os itens da fatura para a parcela de cada placa
+            // permanecer igual com ou sem filtro de veículo ou grupo.
+            $anterior = 'COALESCE((
+                SELECT SUM(a.valor) FROM financeiro_itens a
+                WHERE a.chave = f.chave AND a.id_financeiro = f.id AND a.id < fi.id
+            ), 0)';
+            $total = 'COALESCE(f.valor_total, f.valor_subtotal)';
+            $valorItem = "ROUND(({$anterior} + fi.valor) * {$total} / f.valor_subtotal, 2)
+                - ROUND({$anterior} * {$total} / f.valor_subtotal, 2)";
+            $ordenacao = 'data_pago ASC, id_financeiro ASC, placa ASC, id_item ASC';
+
+            if ($tipo === 'D') {
+                $vinculoEncargo = static fn(string $id) => "(
+                    SELECT CASE WHEN MIN(e.id_veiculo) = MAX(e.id_veiculo) THEN MIN(e.id_veiculo) END
+                    FROM veiculos_encargos e
+                    WHERE e.chave = f.chave AND e.id_financeiro = {$id}
+                )";
+                $veiculoFallback = 'COALESCE(NULLIF(f.id_veiculo, 0), '
+                    . $vinculoEncargo('f.id') . ', ' . $vinculoEncargo('f.id_financeiro_origem') . ')';
+            }
+        }
+
         $sql = "
             SELECT *
             FROM (
                 SELECT
                     f.id AS id_financeiro,
+                    fi.id AS id_item,
                     f.tipo,
                     f.data_venci,
+                    f.data_pago,
                     f.data_criada,
                     f.pago,
                     COALESCE(NULLIF(fi.descricao, ''), f.descricao, CONCAT('Financeiro #', f.id)) AS descricao,
                     CASE
                         WHEN COALESCE(f.valor_subtotal, 0) > 0
-                            THEN fi.valor * (COALESCE(f.valor_total, f.valor_subtotal) / f.valor_subtotal)
+                            THEN {$valorItem}
                         ELSE fi.valor
                     END AS valor,
                     v.id AS id_veiculo,
@@ -152,8 +188,10 @@ abstract class BaseReportModel extends Model
 
                 SELECT
                     f.id AS id_financeiro,
+                    NULL AS id_item,
                     f.tipo,
                     f.data_venci,
+                    f.data_pago,
                     f.data_criada,
                     f.pago,
                     COALESCE(NULLIF(f.descricao, ''), CONCAT('Financeiro #', f.id)) AS descricao,
@@ -166,14 +204,13 @@ abstract class BaseReportModel extends Model
                     g.nome AS grupo_nome
                 FROM financeiro f
                 INNER JOIN veiculos v
-                    ON v.id = f.id_veiculo
+                    ON v.id = {$veiculoFallback}
                     AND v.chave = f.chave
                 LEFT JOIN grupos g
                     ON g.id = v.id_grupo
                     AND g.chave = f.chave
                 WHERE {$fallbackWhere}
-                    AND f.id_veiculo IS NOT NULL
-                    AND f.id_veiculo > 0
+                    AND v.id > 0
                     AND NOT EXISTS (
                         SELECT 1
                         FROM financeiro_itens fi2
@@ -183,7 +220,7 @@ abstract class BaseReportModel extends Model
                             AND fi2.id_veiculo > 0
                     )
             ) base
-            ORDER BY data_venci ASC, id_financeiro ASC, placa ASC
+            ORDER BY {$ordenacao}
         ";
 
         return $this->fetchReportRows($sql, array_merge($itemParams, $fallbackParams));

@@ -148,6 +148,11 @@ class VeicularController extends BaseRelatorioController
             $erro = $this->validatePeriodo($filters['data_inicio'], $filters['data_fim']);
             if ($erro) { Response::json(['success' => false, 'message' => $erro], 422); return; }
             if (!$this->validateFilialAccess($filters['filial'])) return;
+            $criterio = $this->parseLucroVeiculoCriterio($request);
+            if ($criterio === null) {
+                Response::json(['success' => false, 'message' => t('modules.relatorios.veicular.lucro_veiculo.criterio_invalido')], 422);
+                return;
+            }
 
             [$filialWhere, $filialParams] = $this->getFilialFilter();
             $exibicao = $this->parseLucroVeiculoExibicao($request);
@@ -156,7 +161,7 @@ class VeicularController extends BaseRelatorioController
             $result = $model->lucroVeiculo(
                 $filters['data_inicio'], $filters['data_fim'], $filialWhere, $filialParams,
                 $filters['filial'], $request->query('grupo', ''), $request->query('veiculo', ''),
-                $exibicao
+                $exibicao, $criterio
             );
 
             $this->reportResponse($result['details'], $result['totals'], $result['chart']);
@@ -172,6 +177,13 @@ class VeicularController extends BaseRelatorioController
         $filters = $this->parseFilters($request);
         $erro = $this->validatePeriodo($filters['data_inicio'], $filters['data_fim']);
         if ($erro) { Response::html("<h3>{$erro}</h3>"); return; }
+        if (!$this->validateFilialAccess($filters['filial'])) return;
+        $criterio = $this->parseLucroVeiculoCriterio($request);
+        if ($criterio === null) {
+            $mensagem = htmlspecialchars(t('modules.relatorios.veicular.lucro_veiculo.criterio_invalido'));
+            Response::html("<h3>{$mensagem}</h3>", 422);
+            return;
+        }
 
         [$filialWhere, $filialParams] = $this->getFilialFilter();
         $exibicao = $this->parseLucroVeiculoExibicao($request);
@@ -179,7 +191,7 @@ class VeicularController extends BaseRelatorioController
         $result = $model->lucroVeiculo(
             $filters['data_inicio'], $filters['data_fim'], $filialWhere, $filialParams,
             $filters['filial'], $request->query('grupo', ''), $request->query('veiculo', ''),
-            $exibicao
+            $exibicao, $criterio
         );
 
         $this->renderPdf(
@@ -188,7 +200,7 @@ class VeicularController extends BaseRelatorioController
             t('modules.relatorios.veicular.lucro_veiculo.description'),
             $result['totals'], $result['details'],
             $filters['data_inicio'], $filters['data_fim'], 'L',
-            ['exibicao' => $exibicao]
+            ['exibicao' => $exibicao, 'criterio' => $criterio]
         );
     }
 
@@ -198,6 +210,12 @@ class VeicularController extends BaseRelatorioController
         return in_array($exibicao, ['simples', 'detalhado', 'super_detalhado'], true)
             ? $exibicao
             : 'simples';
+    }
+
+    private function parseLucroVeiculoCriterio(Request $request): ?string
+    {
+        $criterio = $request->query('criterio', 'registrado');
+        return in_array($criterio, ['registrado', 'caixa'], true) ? $criterio : null;
     }
 
     // =====================================================

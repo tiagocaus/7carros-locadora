@@ -473,7 +473,7 @@ class NFSeXMLNacional implements NFSeXMLInterface
             $xml .= '<xCidade>' . $this->textoMaiusculo($campos['cidade']) . '</xCidade>';
             $xml .= '<xEstProvReg>' . $this->textoMaiusculo($campos['uf']) . '</xEstProvReg></endExt>';
             $xml .= '<xLgr>' . $this->textoMaiusculo($campos['logradouro']) . '</xLgr>';
-            $xml .= '<nro>' . $this->textoMaiusculo($campos['numero']) . '</nro>';
+            $xml .= $this->gerarNumeroEndereco($campos['numero']);
             if (!empty($endereco['complemento'])) {
                 $xml .= '<xCpl>' . $this->textoMaiusculo((string) $endereco['complemento']) . '</xCpl>';
             }
@@ -504,7 +504,7 @@ class NFSeXMLNacional implements NFSeXMLInterface
         $xml .= '</endNac>';
 
         $xml .= '<xLgr>' . $this->textoMaiusculo($logradouro) . '</xLgr>';
-        $xml .= '<nro>' . $this->textoMaiusculo($numero) . '</nro>';
+        $xml .= $this->gerarNumeroEndereco($numero);
         if ($complemento !== '') {
             $xml .= '<xCpl>' . $this->textoMaiusculo($complemento) . '</xCpl>';
         }
@@ -513,6 +513,24 @@ class NFSeXMLNacional implements NFSeXMLInterface
         $xml .= '</end>';
 
         return $xml;
+    }
+
+    public static function normalizarNumeroEndereco(string $numero): string
+    {
+        return preg_replace('/\A[\s\p{Z}\p{Cf}]+|[\s\p{Z}\p{Cf}]+\z/u', '', trim($numero)) ?? $numero;
+    }
+
+    private function gerarNumeroEndereco(string $numero): string
+    {
+        $numero = mb_strtoupper(self::normalizarNumeroEndereco($numero), 'UTF-8');
+        // TSNumeroEndereco no XSD Nacional exige 1 a 60 caracteres e extremidades sem espaço.
+        if (preg_match('/\A[\x{21}-\x{FF}](?:[\x{20}-\x{FF}]{0,58}[\x{21}-\x{FF}])?\z/u', $numero) !== 1) {
+            throw new \InvalidArgumentException(
+                'Revise o campo Número do endereço do cliente no cadastro. Apague o conteúdo, digite o número novamente e salve.'
+            );
+        }
+
+        return '<nro>' . $this->escapeXml($numero) . '</nro>';
     }
 
     private function textoMaiusculo(string $texto): string

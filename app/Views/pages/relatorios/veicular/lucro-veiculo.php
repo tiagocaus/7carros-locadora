@@ -4,6 +4,13 @@
 
 @section('content')
 <?php ob_start(); ?>
+<div class="flex-1 min-w-[205px] max-w-[260px]">
+    <label for="filterCriterio" class="block text-xs text-slate-500 mb-1"><?= t('modules.relatorios.veicular.lucro_veiculo.filter_criterio') ?></label>
+    <select id="filterCriterio" class="form-input-focus w-full text-sm">
+        <option value="registrado"><?= t('modules.relatorios.veicular.lucro_veiculo.criterio_registrado') ?></option>
+        <option value="caixa"><?= t('modules.relatorios.veicular.lucro_veiculo.criterio_caixa') ?></option>
+    </select>
+</div>
 <div class="flex-1 min-w-[160px] max-w-[220px]">
     <label for="filterExibicao" class="block text-xs text-slate-500 mb-1"><?= t('modules.relatorios.veicular.lucro_veiculo.filter_exibicao') ?></label>
     <select id="filterExibicao" class="form-input-focus w-full text-sm">
@@ -31,6 +38,7 @@
 
     @include('pages.relatorios._partials.filters', ['showGrupoFilter' => true, 'extraFiltersAfterFilial' => $veiculoFilter])
     @include('pages.relatorios._partials.export-buttons')
+    <p id="cashDataWarning" role="status" class="hidden mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
     @include('pages.relatorios._partials.totalizadores')
 
     <div id="reportChartContainer" class="bg-white shadow-md rounded-lg p-4 mb-4" style="display: none;">
@@ -46,10 +54,10 @@
                     <th class="table-header"><?= t('modules.relatorios.veicular.lucro_veiculo.col_placa') ?></th>
                     <th class="table-header hidden md:table-cell"><?= t('modules.relatorios.veicular.lucro_veiculo.col_veiculo') ?></th>
                     <th class="table-header hidden lg:table-cell"><?= t('modules.relatorios.veicular.lucro_veiculo.col_grupo') ?></th>
-                    <th class="table-header text-right"><?= t('modules.relatorios.veicular.lucro_veiculo.col_receita') ?></th>
-                    <th class="table-header text-right hidden sm:table-cell"><?= t('modules.relatorios.veicular.lucro_veiculo.col_despesa') ?></th>
-                    <th class="table-header text-right"><?= t('modules.relatorios.veicular.lucro_veiculo.col_lucro') ?></th>
-                    <th class="table-header text-center"><?= t('modules.relatorios.veicular.lucro_veiculo.col_margem') ?></th>
+                    <th class="table-header text-right" data-criterio-coluna="recebimentos"><?= t('modules.relatorios.veicular.lucro_veiculo.col_receita') ?></th>
+                    <th class="table-header text-right hidden sm:table-cell" data-criterio-coluna="pagamentos"><?= t('modules.relatorios.veicular.lucro_veiculo.col_despesa') ?></th>
+                    <th class="table-header text-right" data-criterio-coluna="saldo"><?= t('modules.relatorios.veicular.lucro_veiculo.col_lucro') ?></th>
+                    <th class="table-header text-center" data-criterio-coluna="margem"><?= t('modules.relatorios.veicular.lucro_veiculo.col_margem') ?></th>
                     <th class="table-header text-center js-detailed-col" style="display: none;"><?= t('modules.relatorios.veicular.lucro_veiculo.col_ocupacao') ?></th>
                     <th class="table-header text-center js-detailed-col" style="display: none;"><?= t('modules.relatorios.veicular.lucro_veiculo.col_locacoes') ?></th>
                     <th class="table-header text-center js-detailed-col" style="display: none;"><?= t('modules.relatorios.veicular.lucro_veiculo.col_manutencoes') ?></th>
@@ -78,7 +86,18 @@
         semRegistros: '<?= t("modules.relatorios.veicular.lucro_veiculo.detail_empty") ?>',
     };
     const API_URL = '/api/relatorios/veicular/lucro-veiculo';
+    const caixaLabels = <?= json_encode([
+        'recebimentos' => t('modules.relatorios.veicular.lucro_veiculo.caixa_recebimentos'),
+        'pagamentos' => t('modules.relatorios.veicular.lucro_veiculo.caixa_pagamentos'),
+        'saldo' => t('modules.relatorios.veicular.lucro_veiculo.caixa_saldo'),
+        'margem' => t('modules.relatorios.veicular.lucro_veiculo.caixa_margem'),
+        'dataRecebimento' => t('modules.relatorios.veicular.lucro_veiculo.caixa_data_recebimento'),
+        'dataPagamento' => t('modules.relatorios.veicular.lucro_veiculo.caixa_data_pagamento'),
+        'semData' => t('modules.relatorios.financeiro.resultado_caixa.warning_sem_data'),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     let chartInstance = null;
+    let filtrosAplicados = null;
+    let consulta = 0;
 
     const totalsConfig = [
         { key: 'qtd_veiculos', label: '<?= t("modules.relatorios.veicular.lucro_veiculo.qtd_veiculos") ?>', icon: 'fa-car', format: 'number' },
@@ -97,7 +116,8 @@
         document.getElementById('btnAplicar')?.addEventListener('click', carregar);
         document.getElementById('btnLimpar')?.addEventListener('click', limpar);
         document.getElementById('btnExportPdf')?.addEventListener('click', () => {
-            const qs = new URLSearchParams(buildParams()).toString();
+            if (!filtrosAplicados) return;
+            const qs = new URLSearchParams(filtrosAplicados).toString();
             ReportUtils.exportPdf('/relatorios/veicular/lucro-veiculo/pdf?' + qs, '<?= t("modules.relatorios.veicular.lucro_veiculo.title") ?>');
         });
     }
@@ -110,25 +130,54 @@
             veiculo: document.getElementById('filterVeiculo')?.value || '',
             grupo: document.getElementById('filterGrupo')?.value || '',
             exibicao: document.getElementById('filterExibicao')?.value || 'simples',
+            criterio: document.getElementById('filterCriterio').value,
         };
     }
 
     async function carregar() {
+        const idConsulta = ++consulta;
+        const filtros = buildParams();
+        filtrosAplicados = null;
+        renderWarning();
         try {
             ReportUtils.showLoading();
-            const result = await API.get(API_URL, buildParams());
+            const result = await API.get(API_URL, filtros);
+            if (idConsulta !== consulta) return;
             if (!result.success) { ReportUtils.showError(result.message || i18n.loadError); return; }
-            renderTotals(result.totals);
+            const caixa = filtros.criterio === 'caixa';
+            renderTotals(result.totals, caixa);
             renderChart(result.chart);
-            renderTable(result.data);
+            renderTable(result.data, filtros.exibicao, caixa);
+            renderWarning(result.totals);
+            filtrosAplicados = filtros;
             ReportUtils.showContent();
         } catch (e) {
+            if (idConsulta !== consulta) return;
             console.error('Erro ao carregar relatório:', e);
             ReportUtils.showError(i18n.connectionError);
         }
     }
 
-    function renderTotals(t) { document.getElementById('reportTotals').innerHTML = ReportUtils.buildTotalCards(t, totalsConfig); }
+    function renderTotals(t, caixa) {
+        const rotulos = {
+            receita_total: caixaLabels.recebimentos,
+            despesa_total: caixaLabels.pagamentos,
+            lucro_total: caixaLabels.saldo,
+            margem_geral: caixaLabels.margem,
+        };
+        const config = caixa ? totalsConfig.map(card => ({...card, label: rotulos[card.key] ?? card.label})) : totalsConfig;
+        document.getElementById('reportTotals').innerHTML = ReportUtils.buildTotalCards(t, config);
+    }
+
+    function renderWarning(totals) {
+        const warning = document.getElementById('cashDataWarning');
+        const quantidade = Number(totals?.sem_data_quantidade || 0);
+        warning.classList.toggle('hidden', quantidade === 0);
+        warning.textContent = quantidade === 0 ? '' : caixaLabels.semData
+            .replace('{quantidade}', String(quantidade))
+            .replace('{receitas}', Currency.format(Number(totals.sem_data_receitas || 0), true))
+            .replace('{despesas}', Currency.format(Number(totals.sem_data_despesas || 0), true));
+    }
 
     function renderChart(c) {
         const cont = document.getElementById('reportChartContainer');
@@ -156,14 +205,17 @@
         });
     }
 
-    function renderTable(data) {
+    function renderTable(data, exibicao, caixa) {
         const cont = document.getElementById('reportTableContainer');
         const tbody = document.getElementById('reportTableBody');
         if (!data || data.length === 0) { cont.style.display = 'none'; return; }
         cont.style.display = 'block';
-        const exibicao = document.getElementById('filterExibicao')?.value || 'simples';
         const isDetalhado = exibicao === 'detalhado' || exibicao === 'super_detalhado';
         const isSuperDetalhado = exibicao === 'super_detalhado';
+        document.querySelectorAll('[data-criterio-coluna]').forEach(el => {
+            el.dataset.rotuloRegistrado ??= el.textContent;
+            el.textContent = caixa ? caixaLabels[el.dataset.criterioColuna] : el.dataset.rotuloRegistrado;
+        });
         document.querySelectorAll('.js-detailed-col').forEach(el => {
             el.style.display = isDetalhado ? '' : 'none';
         });
@@ -172,7 +224,7 @@
             const lucroCls = row.lucro >= 0 ? 'text-green-700' : 'text-red-700';
             const margemCls = ReportUtils.getOccupancyColor(row.margem);
             const ocupacaoCls = ReportUtils.getOccupancyColor(Number(row.ocupacao || 0));
-            const detailRow = isSuperDetalhado ? renderDetailRow(row, colspan) : '';
+            const detailRow = isSuperDetalhado ? renderDetailRow(row, colspan, caixa) : '';
             return `<tr class="hover:bg-slate-50">
                 <td class="table-cell font-medium">${escapeHtml(row.placa || '-')}</td>
                 <td class="table-cell hidden md:table-cell">${escapeHtml(row.veiculo || '-')}</td>
@@ -188,18 +240,20 @@
         }).join('');
     }
 
-    function renderDetailRow(row, colspan) {
+    function renderDetailRow(row, colspan, caixa) {
         return `<tr class="bg-slate-50">
             <td colspan="${colspan}" class="px-4 py-3">
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-                    ${renderDetailList(i18n.receitas, row.receitas_detalhe || [])}
-                    ${renderDetailList(i18n.despesas, row.despesas_detalhe || [])}
+                    ${renderDetailList(caixa ? caixaLabels.recebimentos : i18n.receitas, row.receitas_detalhe || [],
+                        caixa ? caixaLabels.dataRecebimento : i18n.data)}
+                    ${renderDetailList(caixa ? caixaLabels.pagamentos : i18n.despesas, row.despesas_detalhe || [],
+                        caixa ? caixaLabels.dataPagamento : i18n.data)}
                 </div>
             </td>
         </tr>`;
     }
 
-    function renderDetailList(title, items) {
+    function renderDetailList(title, items, dataLabel) {
         const rows = items.length > 0 ? items.map(item => `<tr>
             <td class="py-1 pr-2 whitespace-nowrap text-slate-500">${DateHelper.format(item.data)}</td>
             <td class="py-1 pr-2 text-slate-700">${escapeHtml(item.descricao || '-')}</td>
@@ -211,7 +265,7 @@
             <table class="w-full">
                 <thead>
                     <tr class="text-slate-400">
-                        <th class="text-left font-medium py-1 pr-2">${i18n.data}</th>
+                        <th class="text-left font-medium py-1 pr-2">${escapeHtml(dataLabel)}</th>
                         <th class="text-left font-medium py-1 pr-2">${i18n.descricao}</th>
                         <th class="text-right font-medium py-1">${i18n.valor}</th>
                     </tr>
@@ -231,12 +285,16 @@
     }
 
     function limpar() {
+        consulta++;
+        filtrosAplicados = null;
+        renderWarning();
         ReportUtils.setDefaultPeriod();
         clearChosen('filterFilial');
         clearChosen('filterVeiculo');
         clearChosen('filterGrupo');
         const exibicao = document.getElementById('filterExibicao');
         if (exibicao) exibicao.value = 'simples';
+        document.getElementById('filterCriterio').value = 'registrado';
         ReportUtils.hideContent();
     }
 

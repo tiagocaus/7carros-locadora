@@ -6,6 +6,7 @@ use App\Services\NFSe\Betha\NFSeXMLBetha;
 use App\Services\NFSe\Nacional\NFSeXMLNacional;
 use App\Services\NFSe\NFSeErros;
 use App\Services\NFSe\NFSeService;
+use App\Models\NFSeConfiguracao;
 
 function assertEndereco(bool $condicao, string $mensagem): void
 {
@@ -81,6 +82,46 @@ $resultado = $preparar->invokeArgs($service, [
     [],
 ]);
 assertEndereco(!$resultado['sucesso'] && $resultado['codigo'] === 'TOMADOR_ENDERECO', 'Validacao deve ocorrer antes da reserva da numeracao.');
+
+foreach ([
+    ['23', '23'],
+    ["\u{FEFF} 23\u{200B}\u{202F}", '23'],
+    ['23 A', '23 A'],
+    ['S/N', 'S/N'],
+] as [$numero, $esperado]) {
+    $comNumero = $base;
+    $comNumero['tomador']['endereco']['numero'] = $numero;
+    $xml = (new NFSeXMLNacional())->gerarXML($comNumero);
+    assertEndereco(str_contains($xml, '<nro>' . $esperado . '</nro>'), 'O XML Nacional deve preservar o numero valido apos normalizar as extremidades.');
+    $normalizar->invokeArgs($service, [&$comNumero]);
+    assertEndereco($comNumero['tomador']['endereco']['numero'] === $esperado, 'O endereco registrado deve refletir o numero normalizado.');
+}
+
+$configuracao = new class extends NFSeConfiguracao {
+    public function __construct() {}
+
+    public function consultarProximoNumero(int $idMatrizFilial, ?string $chave = null): int
+    {
+        return 1;
+    }
+
+    public function reservarNumero(int $idMatrizFilial, int $numero, ?string $chave = null): bool
+    {
+        throw new RuntimeException('DPS com numero de endereco invalido tentou reservar numeracao.');
+    }
+};
+(new ReflectionProperty(NFSeService::class, 'configModel'))->setValue($service, $configuracao);
+$comNumeroInvalido = $base;
+$comNumeroInvalido['tomador']['endereco']['numero'] = "2\u{200B}3";
+$resultado = $preparar->invokeArgs($service, [
+    'nacional',
+    &$comNumeroInvalido,
+    ['id_matriz_filial' => 0],
+    '1111111111111',
+    [],
+]);
+assertEndereco(!$resultado['sucesso'] && $resultado['codigo'] === 'TOMADOR_ENDERECO', 'Caractere interno invalido deve ser rejeitado como erro de endereco.');
+assertEndereco(str_contains($resultado['mensagem'], 'campo Número'), 'A mensagem deve identificar o campo a corrigir.');
 
 $semBlocoFiscal = $base;
 $semBlocoFiscal['tomador']['endereco']['codigo_municipio'] = '';

@@ -14,11 +14,28 @@
 <body>
     <?php
         $exibicao = $exibicao ?? 'simples';
+        $caixa = ($criterio ?? 'registrado') === 'caixa';
+        $rotulo = static fn(string $registrado, string $porCaixa): string =>
+            t('modules.relatorios.veicular.lucro_veiculo.' . ($caixa ? $porCaixa : $registrado));
+        $descricao = $caixa
+            ? $rotulo('criterio_registrado', 'criterio_caixa')
+            : $descricao . ' · ' . $rotulo('criterio_registrado', 'criterio_caixa');
+        $dataReceita = $rotulo('detail_data', 'caixa_data_recebimento');
+        $dataDespesa = $rotulo('detail_data', 'caixa_data_pagamento');
         $isDetalhado = in_array($exibicao, ['detalhado', 'super_detalhado'], true);
         $isSuperDetalhado = $exibicao === 'super_detalhado';
         $colspan = $isDetalhado ? 10 : 7;
     ?>
     <?php include __DIR__ . '/_header.php'; ?>
+
+    <?php if ($caixa && ($totals['sem_data_quantidade'] ?? 0) > 0): ?>
+        <?php $aviso = strtr(t('modules.relatorios.financeiro.resultado_caixa.warning_sem_data'), [
+            '{quantidade}' => (string) $totals['sem_data_quantidade'],
+            '{receitas}' => currency_format($totals['sem_data_receitas']),
+            '{despesas}' => currency_format($totals['sem_data_despesas']),
+        ]); ?>
+        <p style="font-size: 9pt; border: 1px solid #fcd34d; background: #fffbeb; color: #78350f; padding: 6px;"><?= htmlspecialchars($aviso) ?></p>
+    <?php endif; ?>
 
     <table class="totals-table">
         <tr>
@@ -27,19 +44,19 @@
                 <div class="totals-value"><?= number_format($totals['qtd_veiculos'], 0, ',', '.') ?></div>
             </td>
             <td>
-                <div class="totals-label"><?= t('modules.relatorios.veicular.lucro_veiculo.receita_total') ?></div>
+                <div class="totals-label"><?= $rotulo('receita_total', 'caixa_recebimentos') ?></div>
                 <div class="totals-value"><?= currency_format($totals['receita_total']) ?></div>
             </td>
             <td>
-                <div class="totals-label"><?= t('modules.relatorios.veicular.lucro_veiculo.despesa_total') ?></div>
+                <div class="totals-label"><?= $rotulo('despesa_total', 'caixa_pagamentos') ?></div>
                 <div class="totals-value"><?= currency_format($totals['despesa_total']) ?></div>
             </td>
             <td>
-                <div class="totals-label"><?= t('modules.relatorios.veicular.lucro_veiculo.lucro_total') ?></div>
+                <div class="totals-label"><?= $rotulo('lucro_total', 'caixa_saldo') ?></div>
                 <div class="totals-value"><?= currency_format($totals['lucro_total']) ?></div>
             </td>
             <td>
-                <div class="totals-label"><?= t('modules.relatorios.veicular.lucro_veiculo.margem_geral') ?></div>
+                <div class="totals-label"><?= $rotulo('margem_geral', 'caixa_margem') ?></div>
                 <div class="totals-value"><?= number_format($totals['margem_geral'], 1, ',', '.') ?>%</div>
             </td>
         </tr>
@@ -52,10 +69,10 @@
                 <th><?= t('modules.relatorios.veicular.lucro_veiculo.col_placa') ?></th>
                 <th><?= t('modules.relatorios.veicular.lucro_veiculo.col_veiculo') ?></th>
                 <th><?= t('modules.relatorios.veicular.lucro_veiculo.col_grupo') ?></th>
-                <th class="right"><?= t('modules.relatorios.veicular.lucro_veiculo.col_receita') ?></th>
-                <th class="right"><?= t('modules.relatorios.veicular.lucro_veiculo.col_despesa') ?></th>
-                <th class="right"><?= t('modules.relatorios.veicular.lucro_veiculo.col_lucro') ?></th>
-                <th class="center"><?= t('modules.relatorios.veicular.lucro_veiculo.col_margem') ?></th>
+                <th class="right"><?= $rotulo('col_receita', 'caixa_recebimentos') ?></th>
+                <th class="right"><?= $rotulo('col_despesa', 'caixa_pagamentos') ?></th>
+                <th class="right"><?= $rotulo('col_lucro', 'caixa_saldo') ?></th>
+                <th class="center"><?= $rotulo('col_margem', 'caixa_margem') ?></th>
                 <?php if ($isDetalhado): ?>
                 <th class="center"><?= t('modules.relatorios.veicular.lucro_veiculo.col_ocupacao') ?></th>
                 <th class="center"><?= t('modules.relatorios.veicular.lucro_veiculo.col_locacoes') ?></th>
@@ -90,13 +107,13 @@
                     <table style="width: 100%; border-collapse: collapse;">
                         <tr>
                             <td style="width: 50%; vertical-align: top; border: 0; padding: 2px 6px 2px 0;">
-                                <div class="detail-title"><?= t('modules.relatorios.veicular.lucro_veiculo.col_receitas_detalhe') ?></div>
-                                <?php $items = $row['receitas_detalhe'] ?? []; ?>
+                                <div class="detail-title"><?= $rotulo('col_receitas_detalhe', 'caixa_recebimentos') ?></div>
+                                <?php $items = $row['receitas_detalhe'] ?? []; $dataColuna = $dataReceita; ?>
                                 <?php include __DIR__ . '/_lucro-veiculo-detalhe-lista.php'; ?>
                             </td>
                             <td style="width: 50%; vertical-align: top; border: 0; padding: 2px 0 2px 6px;">
-                                <div class="detail-title"><?= t('modules.relatorios.veicular.lucro_veiculo.col_despesas_detalhe') ?></div>
-                                <?php $items = $row['despesas_detalhe'] ?? []; ?>
+                                <div class="detail-title"><?= $rotulo('col_despesas_detalhe', 'caixa_pagamentos') ?></div>
+                                <?php $items = $row['despesas_detalhe'] ?? []; $dataColuna = $dataDespesa; ?>
                                 <?php include __DIR__ . '/_lucro-veiculo-detalhe-lista.php'; ?>
                             </td>
                         </tr>

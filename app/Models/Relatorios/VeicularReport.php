@@ -290,11 +290,8 @@ class VeicularReport extends BaseReportModel
     /**
      * Lucro por Veículo
      *
-     * Receita: locacoes.total_fatura (status A/F) + contratos.total_fatura (status A/F),
-     * agregado por veículo via locacoes_veiculos / contratos_veiculos.
-     * Despesa: manutencoes.total_servicos + multas.valor + veiculos_encargos.valor
-     * + financeiro tipo D vinculado ao veículo (sem multas/oficinas para evitar duplicidade).
-     * Lucro = Receita − Despesa; Margem = Lucro / Receita.
+     * A visão de custos registrados usa vencimentos e custos operacionais.
+     * A visão de caixa usa exclusivamente os lançamentos baixados.
      */
     public function lucroVeiculo(
         string $dataInicio,
@@ -304,79 +301,116 @@ class VeicularReport extends BaseReportModel
         string $filialId = '',
         string $grupoId = '',
         string $veiculoId = '',
-        string $exibicao = 'simples'
+        string $exibicao = 'simples',
+        string $criterio = 'registrado'
     ): array {
         $exibicao = $this->normalizarExibicaoLucroVeiculo($exibicao);
         $isDetalhado = in_array($exibicao, ['detalhado', 'super_detalhado'], true);
         $isSuperDetalhado = $exibicao === 'super_detalhado';
+        $caixa = $criterio === 'caixa';
 
-        $receitaPorVeiculo = $this->somaReceitaPorVeiculo($dataInicio, $dataFim, $filialWhere, $filialParams, $filialId, $grupoId, $veiculoId);
-        $manutPorVeiculo = $this->somaManutencoesPorVeiculo($dataInicio, $dataFim, $filialId, $veiculoId);
-        $multasPorVeiculo = $this->somaMultasPorVeiculo($dataInicio, $dataFim, $filialId, $veiculoId);
-        $encargosPorVeiculo = $this->somaEncargosPorVeiculo($dataInicio, $dataFim, $veiculoId);
-        $outrasPorVeiculo = $this->somaOutrasDespesasPorVeiculo($dataInicio, $dataFim, $filialId, $veiculoId);
+        $financeiro = [
+            'filial_where' => $filialWhere,
+            'filial_params' => $filialParams,
+            'grupo_id' => $grupoId,
+            'veiculo_id' => $veiculoId,
+        ];
+        if ($filialId !== '') {
+            $financeiro['extra_where'][] = 'f.id_matriz_filial = ?';
+            $financeiro['extra_params'][] = (int) $filialId;
+        }
+        if ($caixa) {
+            $financeiro['caixa'] = true;
+            $financeiro['extra_where'][] = 'f.pago = ?';
+            $financeiro['extra_params'][] = 'S';
+        }
+
+        $receitas = $this->financeiroVeiculoRows('R', $dataInicio, $dataFim, $financeiro);
+        if (!$caixa) {
+            $financeiro['extra_where'][] = 'f.id_multa IS NULL';
+            $financeiro['extra_where'][] = 'f.id_oficina IS NULL';
+        }
+        $despesas = ['outros' => $this->financeiroVeiculoRows('D', $dataInicio, $dataFim, $financeiro)];
+        $despesasOperacionais = !$caixa || $isDetalhado
+            ? $this->despesasOperacionaisLucro($dataInicio, $dataFim, $filialWhere, $filialParams, $filialId, $grupoId, $veiculoId, $caixa)
+            : [];
+        if (!$caixa) {
+            $despesas += $despesasOperacionais;
+        }
+
+        $rotulos = $isSuperDetalhado ? [
+            'manutencao' => t('modules.relatorios.veicular.despesas.col_manutencao') . ' OS',
+            'multas' => t('modules.relatorios.veicular.despesas.col_multas'),
+            'encargos' => t('modules.relatorios.veicular.despesas.col_encargos'),
+        ] : [];
+        $valoresPorVeiculo = [];
+        $itensPorVeiculo = [];
+        foreach (['receita' => $receitas, ...$despesas] as $categoria => $itens) {
+            $somasRateadas = [];
+            $lista = $categoria === 'receita' ? 'receitas_detalhe' : 'despesas_detalhe';
+            foreach ($itens as $item) {
+                $idVeiculo = (int) $item['id_veiculo'];
+                $valor = (float) ($item['valor'] ?? 0);
+                $centavos = (int) round($valor * 100);
+                if (!$caixa && isset($item['id_financeiro'])) {
+                    // O arredondamento acumulado mantém o total da fatura atribuído ao veículo.
+                    $idFinanceiro = (int) $item['id_financeiro'];
+                    $anterior = $somasRateadas[$idFinanceiro][$idVeiculo] ?? 0.0;
+                    $acumulado = $anterior + $valor;
+                    $somasRateadas[$idFinanceiro][$idVeiculo] = $acumulado;
+                    $centavos = (int) round($acumulado * 100) - (int) round($anterior * 100);
+                }
+                $valoresPorVeiculo[$idVeiculo][$categoria] = ($valoresPorVeiculo[$idVeiculo][$categoria] ?? 0) + $centavos;
+
+                if ($isSuperDetalhado) {
+                    $descricao = trim($item['descricao'] ?? '');
+                    if (isset($rotulos[$categoria])) {
+                        $descricao = trim($rotulos[$categoria] . ' ' . $descricao);
+                    }
+                    $itensPorVeiculo[$idVeiculo][$lista][] = [
+                        'data' => $caixa ? $item['data_pago'] : ($item['data'] ?? $item['data_venci'] ?? ''),
+                        'descricao' => $descricao !== '' ? $descricao : '-',
+                        'valor' => $centavos / 100.0,
+                    ];
+                }
+            }
+        }
+
         $diasLocadosPorVeiculo = $isDetalhado
             ? $this->diasLocadosPorVeiculo($dataInicio, $dataFim, $filialWhere, $filialParams, $filialId, $grupoId, $veiculoId)
             : [];
         $locacoesPorVeiculo = $isDetalhado
             ? $this->contaLocacoesContratosPorVeiculo($dataInicio, $dataFim, $filialWhere, $filialParams, $filialId, $grupoId, $veiculoId)
             : [];
-        $manutencoesQtdPorVeiculo = $isDetalhado
-            ? $this->contaManutencoesPorVeiculo($dataInicio, $dataFim, $filialId, $veiculoId)
-            : [];
-        $receitasDetalhePorVeiculo = $isSuperDetalhado
-            ? $this->financeiroDetalhesPorVeiculo('R', $dataInicio, $dataFim, $filialWhere, $filialParams, $filialId, $grupoId, $veiculoId)
-            : [];
-        $despesasDetalhePorVeiculo = $isSuperDetalhado
-            ? $this->financeiroDetalhesPorVeiculo('D', $dataInicio, $dataFim, $filialWhere, $filialParams, $filialId, $grupoId, $veiculoId)
-            : [];
         $diasPeriodo = $this->daysBetween($dataInicio, $dataFim) ?: 1;
-
-        // Lista de veículos (todos que tiveram qualquer movimento OU foram filtrados)
-        $idsVeiculos = array_unique(array_merge(
-            array_keys($receitaPorVeiculo),
-            array_keys($manutPorVeiculo),
-            array_keys($multasPorVeiculo),
-            array_keys($encargosPorVeiculo),
-            array_keys($outrasPorVeiculo)
-        ));
-
-        if (!empty($grupoId) && !empty($idsVeiculos)) {
-            $idsVeiculos = $this->filtrarVeiculosPorGrupo($idsVeiculos, (int) $grupoId);
-        }
-
-        $veiculosInfo = $this->buscarVeiculosInfo($idsVeiculos);
+        $manutencoesQtdPorVeiculo = $isDetalhado
+            ? array_count_values(array_column($despesasOperacionais['manutencao'], 'id_veiculo'))
+            : [];
+        $veiculosInfo = $this->buscarVeiculosInfo(array_keys($valoresPorVeiculo));
 
         $details = [];
-        $totalReceita = 0.0;
-        $totalManut = 0.0;
-        $totalMultas = 0.0;
-        $totalEncargos = 0.0;
-        $totalOutros = 0.0;
+        $totalReceita = 0;
+        $totalDespesa = 0;
 
         foreach ($veiculosInfo as $vid => $vinfo) {
-            $receita = (float) ($receitaPorVeiculo[$vid] ?? 0);
-            $manut = (float) ($manutPorVeiculo[$vid] ?? 0);
-            $mults = (float) ($multasPorVeiculo[$vid] ?? 0);
-            $encs = (float) ($encargosPorVeiculo[$vid] ?? 0);
-            $outr = (float) ($outrasPorVeiculo[$vid] ?? 0);
-            $despesa = $manut + $mults + $encs + $outr;
+            $valores = $valoresPorVeiculo[$vid];
+            $receita = $valores['receita'] ?? 0;
+            $despesa = array_sum($valores) - $receita;
             $lucro = $receita - $despesa;
-            $margem = $this->pct($lucro, $receita);
 
             $linha = [
                 'id' => (int) $vid,
                 'placa' => $vinfo['placa'] ?? '-',
                 'veiculo' => trim(($vinfo['marca'] ?? '') . ' ' . ($vinfo['modelo'] ?? '')) ?: '-',
                 'grupo' => $vinfo['grupo_nome'] ?? '-',
-                'receita' => round($receita, 2),
-                'manutencao' => round($manut, 2),
-                'multas' => round($mults, 2),
-                'encargos' => round($encs, 2),
-                'outros' => round($outr, 2),
-                'despesa_total' => round($despesa, 2),
-                'lucro' => round($lucro, 2),
-                'margem' => $margem,
+                'receita' => $receita / 100.0,
+                'manutencao' => ($valores['manutencao'] ?? 0) / 100.0,
+                'multas' => ($valores['multas'] ?? 0) / 100.0,
+                'encargos' => ($valores['encargos'] ?? 0) / 100.0,
+                'outros' => ($valores['outros'] ?? 0) / 100.0,
+                'despesa_total' => $despesa / 100.0,
+                'lucro' => $lucro / 100.0,
+                'margem' => $this->pct($lucro, $receita),
             ];
 
             if ($isDetalhado) {
@@ -386,35 +420,50 @@ class VeicularReport extends BaseReportModel
             }
 
             if ($isSuperDetalhado) {
-                $linha['receitas_detalhe'] = $receitasDetalhePorVeiculo[$vid] ?? [];
-                $linha['despesas_detalhe'] = $despesasDetalhePorVeiculo[$vid] ?? [];
+                $linha['receitas_detalhe'] = $itensPorVeiculo[$vid]['receitas_detalhe'] ?? [];
+                $linha['despesas_detalhe'] = $itensPorVeiculo[$vid]['despesas_detalhe'] ?? [];
+                usort($linha['despesas_detalhe'], fn($a, $b) => $a['data'] <=> $b['data']);
             }
 
             $details[] = $linha;
 
             $totalReceita += $receita;
-            $totalManut += $manut;
-            $totalMultas += $mults;
-            $totalEncargos += $encs;
-            $totalOutros += $outr;
+            $totalDespesa += $despesa;
         }
 
         usort($details, fn($a, $b) => $b['lucro'] <=> $a['lucro']);
 
-        $totalDespesa = $totalManut + $totalMultas + $totalEncargos + $totalOutros;
         $lucroTotal = $totalReceita - $totalDespesa;
 
         return [
             'totals' => [
-                'receita_total' => round($totalReceita, 2),
-                'despesa_total' => round($totalDespesa, 2),
-                'lucro_total' => round($lucroTotal, 2),
+                'receita_total' => $totalReceita / 100.0,
+                'despesa_total' => $totalDespesa / 100.0,
+                'lucro_total' => $lucroTotal / 100.0,
                 'margem_geral' => $this->pct($lucroTotal, $totalReceita),
                 'qtd_veiculos' => count($details),
+                ...($caixa ? $this->caixaVeicularSemData($dataInicio, $dataFim, $financeiro) : []),
             ],
             'details' => $details,
-            'chart' => $this->chartLucroTopN($details, 10),
+            'chart' => $this->chartLucroTopN($details, 10, $caixa),
         ];
+    }
+
+    private function caixaVeicularSemData(string $dataInicio, string $dataFim, array $financeiro): array
+    {
+        $financeiro['sem_data_pagamento'] = true;
+        $ids = [];
+        $totals = ['sem_data_receitas' => 0, 'sem_data_despesas' => 0];
+        foreach (['R' => 'sem_data_receitas', 'D' => 'sem_data_despesas'] as $tipo => $campo) {
+            foreach ($this->financeiroVeiculoRows($tipo, $dataInicio, $dataFim, $financeiro) as $item) {
+                $ids[(int) $item['id_financeiro']] = true;
+                $totals[$campo] += (int) round((float) ($item['valor'] ?? 0) * 100);
+            }
+            $totals[$campo] /= 100.0;
+        }
+        $totals['sem_data_quantidade'] = count($ids);
+
+        return $totals;
     }
 
     private function normalizarExibicaoLucroVeiculo(string $exibicao): string
@@ -424,26 +473,56 @@ class VeicularReport extends BaseReportModel
             : 'simples';
     }
 
-    /**
-     * Soma de receita por veículo usando itens financeiros com fallback no cabeçalho.
-     */
-    private function somaReceitaPorVeiculo(
+    private function despesasOperacionaisLucro(
         string $dataInicio,
         string $dataFim,
         string $filialWhere,
         array $filialParams,
         string $filialId,
         string $grupoId,
-        string $veiculoId
+        string $veiculoId,
+        bool $somenteManutencao
     ): array {
-        return $this->financeiroVeiculoSomas('R', $dataInicio, $dataFim, [
-            'date_field' => 'data_venci',
-            'filial_where' => $filialWhere,
-            'filial_params' => $filialParams,
-            'filial_id' => $filialId,
-            'grupo_id' => $grupoId,
-            'veiculo_id' => $veiculoId,
-        ]);
+        $fontes = [
+            'manutencao' => ['manutencoes', 'COALESCE(d.data_enviado, d.created_at)', 'd.os', 'd.total_servicos'],
+        ];
+        if (!$somenteManutencao) {
+            $fontes['multas'] = ['multas', 'd.data_hora', 'd.descri', 'd.valor'];
+            $fontes['encargos'] = ['veiculos_encargos', 'd.vencimento', 'd.nome', 'd.valor'];
+        }
+        $despesas = [];
+
+        foreach ($fontes as $categoria => [$tabela, $data, $descricao, $valor]) {
+            $encargo = $categoria === 'encargos';
+            $colunaFilial = $encargo ? 'v.id_matriz_filial' : 'd.id_matriz_filial';
+            $query = $this->qb
+                ->table($tabela, 'd')
+                ->select(['d.id_veiculo'])
+                ->selectRaw("DATE({$data}) AS data, {$descricao} AS descricao, {$valor} AS valor")
+                ->joinRaw('veiculos', 'v', 'v.id = d.id_veiculo AND v.chave = d.chave');
+
+            if ($encargo) {
+                $query->whereBetween('d.vencimento', $dataInicio, $dataFim)->where('d.ativo', '=', 1);
+            } else {
+                $query->whereRaw("{$data} BETWEEN ? AND ?", [$dataInicio . ' 00:00:00', $dataFim . ' 23:59:59']);
+            }
+            if ($filialWhere !== '') {
+                $query->whereRaw(str_replace('id_matriz_filial', $colunaFilial, $filialWhere), $filialParams);
+            }
+            if ($filialId !== '') {
+                $query->where($colunaFilial, '=', (int) $filialId);
+            }
+            if ($grupoId !== '') {
+                $query->where('v.id_grupo', '=', (int) $grupoId);
+            }
+            if ($veiculoId !== '') {
+                $query->where('d.id_veiculo', '=', (int) $veiculoId);
+            }
+
+            $despesas[$categoria] = $query->orderBy('d.id')->get();
+        }
+
+        return $despesas;
     }
 
     private function somaManutencoesPorVeiculo(string $dataInicio, string $dataFim, string $filialId, string $veiculoId): array
@@ -462,25 +541,6 @@ class VeicularReport extends BaseReportModel
         $rows = $query->groupBy('m.id_veiculo')->get();
         $out = [];
         foreach ($rows as $r) $out[(int) $r['id_veiculo']] = (float) $r['valor'];
-        return $out;
-    }
-
-    private function contaManutencoesPorVeiculo(string $dataInicio, string $dataFim, string $filialId, string $veiculoId): array
-    {
-        $query = $this->qb
-            ->table('manutencoes', 'm')
-            ->select(['m.id_veiculo'])
-            ->selectRaw('COUNT(*) AS qtd')
-            ->whereRaw('COALESCE(m.data_enviado, m.created_at) >= ?', [$dataInicio . ' 00:00:00'])
-            ->whereRaw('COALESCE(m.data_enviado, m.created_at) <= ?', [$dataFim . ' 23:59:59'])
-            ->whereNotNull('m.id_veiculo');
-
-        if (!empty($filialId)) $query->where('m.id_matriz_filial', '=', (int) $filialId);
-        if (!empty($veiculoId)) $query->where('m.id_veiculo', '=', (int) $veiculoId);
-
-        $rows = $query->groupBy('m.id_veiculo')->get();
-        $out = [];
-        foreach ($rows as $r) $out[(int) $r['id_veiculo']] = (int) $r['qtd'];
         return $out;
     }
 
@@ -542,38 +602,6 @@ class VeicularReport extends BaseReportModel
         return $resultado;
     }
 
-    private function financeiroDetalhesPorVeiculo(
-        string $tipo,
-        string $dataInicio,
-        string $dataFim,
-        string $filialWhere,
-        array $filialParams,
-        string $filialId,
-        string $grupoId,
-        string $veiculoId
-    ): array {
-        $rows = $this->financeiroVeiculoRows($tipo, $dataInicio, $dataFim, [
-            'date_field' => 'data_venci',
-            'filial_where' => $filialWhere,
-            'filial_params' => $filialParams,
-            'filial_id' => $filialId,
-            'grupo_id' => $grupoId,
-            'veiculo_id' => $veiculoId,
-        ]);
-
-        $out = [];
-        foreach ($rows as $row) {
-            $idVeiculo = (int) $row['id_veiculo'];
-            $out[$idVeiculo][] = [
-                'data' => $row['data_venci'] ?? '',
-                'descricao' => $row['descricao'] ?? '-',
-                'valor' => round((float) ($row['valor'] ?? 0), 2),
-            ];
-        }
-
-        return $out;
-    }
-
     private function somaMultasPorVeiculo(string $dataInicio, string $dataFim, string $filialId, string $veiculoId): array
     {
         $query = $this->qb
@@ -626,7 +654,7 @@ class VeicularReport extends BaseReportModel
         return $map;
     }
 
-    private function chartLucroTopN(array $details, int $n): array
+    private function chartLucroTopN(array $details, int $n, bool $caixa): array
     {
         $top = array_slice($details, 0, $n);
         $labels = array_map(fn($r) => $r['placa'], $top);
@@ -637,9 +665,9 @@ class VeicularReport extends BaseReportModel
         return [
             'labels' => $labels,
             'datasets' => [
-                ['label' => 'Receita', 'data' => $receita],
-                ['label' => 'Despesa', 'data' => $despesa],
-                ['label' => 'Lucro', 'data' => $lucro],
+                ['label' => $caixa ? t('modules.relatorios.veicular.lucro_veiculo.caixa_recebimentos') : 'Receita', 'data' => $receita],
+                ['label' => $caixa ? t('modules.relatorios.veicular.lucro_veiculo.caixa_pagamentos') : 'Despesa', 'data' => $despesa],
+                ['label' => $caixa ? t('modules.relatorios.veicular.lucro_veiculo.caixa_saldo') : 'Lucro', 'data' => $lucro],
             ],
         ];
     }

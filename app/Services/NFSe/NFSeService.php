@@ -550,7 +550,12 @@ class NFSeService
 
     private function permiteTentativaExtraManual(array $nfse): bool
     {
-        if (empty($nfse['id_financeiro'])) {
+        if (empty($nfse['id_financeiro']) || ($nfse['codigo_rejeicao'] ?? '') === 'E0160') {
+            return false;
+        }
+
+        $eventos = $this->eventoModel->listarPorNfse((int) ($nfse['id'] ?? 0));
+        if ($this->rejeicaoLegadaSimplesNacional($nfse, $eventos)) {
             return false;
         }
 
@@ -558,7 +563,7 @@ class NFSeService
         $erroTecnicoEncontrado = $this->mensagemPermiteReenvioTecnico($motivoAtual);
         $extrasManuaisUtilizados = 0;
 
-        foreach ($this->eventoModel->listarPorNfse((int) ($nfse['id'] ?? 0)) as $evento) {
+        foreach ($eventos as $evento) {
             if (($evento['tipo_evento'] ?? '') === 'reenvio_manual'
                 && ($evento['codigo_retorno'] ?? '') === 'LIMITE_TECNICO') {
                 $extrasManuaisUtilizados++;
@@ -586,9 +591,15 @@ class NFSeService
     private function permiteRecuperacaoEnderecoXsd(array $nfse): bool
     {
         if (empty($nfse['id_financeiro'])
+            || ($nfse['codigo_rejeicao'] ?? '') === 'E0160'
             || !empty($nfse['chave_acesso'])
             || !empty($nfse['protocolo'])
             || (int) ($nfse['tentativas_envio'] ?? 0) < NFSeConfig::MAX_ENVIOS + NFSeConfig::MAX_ENVIOS_EXTRAS_MANUAIS) {
+            return false;
+        }
+
+        $eventos = $this->eventoModel->listarPorNfse((int) ($nfse['id'] ?? 0));
+        if ($this->rejeicaoLegadaSimplesNacional($nfse, $eventos)) {
             return false;
         }
 
@@ -598,7 +609,7 @@ class NFSeService
         $tentativaExtraUtilizada = false;
         $recuperacoesUtilizadas = 0;
 
-        foreach ($this->eventoModel->listarPorNfse((int) ($nfse['id'] ?? 0)) as $evento) {
+        foreach ($eventos as $evento) {
             $codigo = (string) ($evento['codigo_retorno'] ?? '');
             if (($evento['tipo_evento'] ?? '') === 'reenvio_manual' && $codigo === 'LIMITE_TECNICO') {
                 $tentativaExtraUtilizada = true;
@@ -637,6 +648,23 @@ class NFSeService
                 || str_contains($mensagem, "element 'xbairro'")
                 || str_contains($mensagem, 'tsbairro')
             );
+    }
+
+    private function rejeicaoLegadaSimplesNacional(array $nfse, array $eventos): bool
+    {
+        if (($nfse['codigo_rejeicao'] ?? '') !== 'XML_INVALIDO') {
+            return false;
+        }
+
+        $ultimoErro = null;
+        foreach ($eventos as $evento) {
+            if (in_array($evento['tipo_evento'] ?? '', ['erro', 'erro_configuracao'], true)
+                && ($ultimoErro === null || (int) ($evento['id'] ?? 0) > (int) ($ultimoErro['id'] ?? 0))) {
+                $ultimoErro = $evento;
+            }
+        }
+
+        return ($ultimoErro['codigo_retorno'] ?? '') === 'E0160';
     }
 
     private function mensagemPermiteReenvioTecnico(string $mensagem): bool
@@ -1871,7 +1899,10 @@ class NFSeService
             try {
                 $xml = $xmlGenerator->gerarXML($dados);
             } catch (\InvalidArgumentException $e) {
-                return ['sucesso' => false, 'mensagem' => $e->getMessage(), 'codigo' => 'XML_INVALIDO'];
+                $codigo = $tipoEmissao === 'nacional' && $this->codigoValidacaoDPS($e->getMessage()) === 'TOMADOR_ENDERECO'
+                    ? 'TOMADOR_ENDERECO'
+                    : 'XML_INVALIDO';
+                return ['sucesso' => false, 'mensagem' => $e->getMessage(), 'codigo' => $codigo];
             }
             $assinado = $this->assinatura->assinar($xml, $pem['certPath'], $pem['keyPath'], $tagToSign, $algoritmo, $idAttribute);
 
@@ -2249,6 +2280,11 @@ class NFSeService
             if (array_key_exists($campo, $dados['tomador']['endereco'])) {
                 $dados['tomador']['endereco'][$campo] = trim((string) $dados['tomador']['endereco'][$campo]);
             }
+        }
+        if (($dados['tipo_emissao'] ?? '') === 'nacional' && isset($dados['tomador']['endereco']['numero'])) {
+            $dados['tomador']['endereco']['numero'] = NFSeXMLNacional::normalizarNumeroEndereco(
+                $dados['tomador']['endereco']['numero']
+            );
         }
         if (array_key_exists('pais', $dados['tomador']['endereco'])) {
             $dados['tomador']['endereco']['pais'] = strtoupper(trim((string) $dados['tomador']['endereco']['pais']));

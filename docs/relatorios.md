@@ -706,6 +706,20 @@ competência nem o Livro de Caixa cronológico.
 
 **Objetivo**: Calcular o lucro líquido gerado por cada veículo.
 
+**Critério do relatório**:
+
+- **Custos registrados** (padrão): receitas pelo vencimento e despesas do Financeiro
+  combinadas com custos operacionais do veículo.
+- **Pagos e recebidos no período**: recebimentos e pagamentos vinculados ao veículo,
+  com baixa no Financeiro e data efetiva no período. Cada parcela ou baixa parcial
+  entra pela própria data. Ordens de serviço, multas e encargos sem baixa financeira
+  não compõem o saldo de caixa.
+
+No caixa, o saldo é a diferença entre recebimentos e pagamentos. O modo Super detalhado
+mostra as respectivas datas de baixa. Registros marcados como pagos sem data válida
+aparecem em um aviso e ficam fora do período. Os indicadores operacionais de ocupação,
+locações e manutenções seguem o período selecionado nos dois critérios.
+
 **Informações a exibir**:
 
 | Campo | Descrição |

@@ -312,6 +312,12 @@ class NFSeErros
             'instrucao' => 'Deixe a IM em branco nas configurações.',
             'categoria' => 'prestador',
         ],
+        'E0160' => [
+            'mensagem' => 'O enquadramento no Simples Nacional informado para o prestador diverge do cadastro nacional.',
+            'instrucao' => 'Confirme com a contabilidade o enquadramento do CNPJ emissor na competência da nota antes de alterar a configuração ou tentar novamente.',
+            'categoria' => 'prestador',
+            'recuperavel' => false,
+        ],
         'E0611' => [
             'mensagem' => 'Não é permitido informar alíquota de ISS.',
             'instrucao' => 'Configure a alíquota como 0,00.',
@@ -514,6 +520,9 @@ class NFSeErros
     public static function mapearErroRetorno(string $codigoSEFIN, string $mensagem = ''): string
     {
         $codigoSEFIN = trim($codigoSEFIN);
+        if ($codigoSEFIN === 'E0160') {
+            return $codigoSEFIN;
+        }
         $mensagemLower = mb_strtolower($mensagem, 'UTF-8');
 
         if (str_contains($mensagemLower, 'município do tomador deve ser informado')

@@ -2,7 +2,7 @@
 <table class="detail-list-table">
     <thead>
         <tr>
-            <th><?= t('modules.relatorios.veicular.lucro_veiculo.detail_data') ?></th>
+            <th><?= $dataColuna ?></th>
             <th><?= t('modules.relatorios.veicular.lucro_veiculo.detail_descricao') ?></th>
             <th class="right"><?= t('modules.relatorios.veicular.lucro_veiculo.detail_valor') ?></th>
         </tr>

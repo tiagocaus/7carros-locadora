@@ -9,6 +9,17 @@
 $base = require dirname(__DIR__, 2) . '/pt_BR/modules/relatorios.php';
 
 $map = [
+    'Critério do relatório' => 'Criterio del report',
+    'Custos registrados' => 'Costi registrati',
+    'Pagos e recebidos no período' => 'Pagati e incassati nel periodo',
+    'Selecione um critério válido para o relatório.' => 'Seleziona un criterio valido per il report.',
+    'Recebimentos' => 'Incassi',
+    'Pagamentos' => 'Pagamenti',
+    'Saldo de caixa' => 'Saldo di cassa',
+    'Margem de caixa' => 'Margine di cassa',
+    'Data do recebimento' => 'Data di incasso',
+    'Data do pagamento' => 'Data di pagamento',
+    '{quantidade} lançamento(s) pago(s) sem data de pagamento válida não foram alocados a nenhum período. Receitas: {receitas}. Despesas: {despesas}.' => '{quantidade} movimenti pagati senza una data di pagamento valida non sono stati assegnati a un periodo. Incassi: {receitas}. Pagamenti: {despesas}.',
     'Nenhum dado encontrado para os filtros selecionados.' => 'Nessun dato trovato per i filtri selezionati.',
     'Selecione o período e clique em Aplicar para gerar o relatório.' => 'Seleziona il periodo e fai clic su Applica per generare il report.',
     'Informe o período (data inicial e final)' => 'Inserisci il periodo (data iniziale e finale)',

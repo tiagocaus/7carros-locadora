@@ -56,7 +56,7 @@ Construir um sistema independente de gestão de locadoras, com aplicativo Androi
 Adotar:
 
 - **Frontend:** React Native, Expo, TypeScript e Expo Router; versão web responsiva com React Native Web.
-- **Backend:** Laravel 13, PHP 8.3 ou superior compatível, API REST JSON.
+- **Backend:** Laravel 13, PHP 8.5 ou superior compatível, API REST JSON.
 - **Persistência:** MariaDB, InnoDB e `utf8mb4`.
 - **Processamento assíncrono:** filas e agendador Laravel; Redis para filas, locks e cache.
 - **Arquivos:** armazenamento privado compatível com S3.
