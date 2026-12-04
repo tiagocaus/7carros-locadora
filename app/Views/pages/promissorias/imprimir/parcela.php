@@ -210,7 +210,7 @@
                 <?php if (($parcela['pago'] ?? 'N') === 'S'): ?>
                 Pelo presente instrumento particular, declara-se que
                 <strong><?= htmlspecialchars($parcela['cliente_nome'] ?? 'N/A') ?></strong>,
-                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($parcela['cliente_cpf_cnpj'] ?? 'N/A') ?></strong>,
+                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($parcela['cliente_cpf_cnpj'] ?? 'N/A') ?></strong><?= $identificacaoCliente ?>,
                 <strong>PAGOU</strong> ao <strong>CREDOR</strong> a importancia de
                 <strong><?= currency_format_extenso((float) ($parcela['valor_parcela'] ?? 0)) ?></strong>,
                 referente a parcela <strong><?= htmlspecialchars($parcela['numero_parcela']) ?></strong> de <strong><?= htmlspecialchars($parcela['total_parcelas']) ?></strong>,
@@ -218,7 +218,7 @@
                 <?php else: ?>
                 Pelo presente instrumento particular de confissao de divida,
                 <strong><?= htmlspecialchars($parcela['cliente_nome'] ?? 'N/A') ?></strong>,
-                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($parcela['cliente_cpf_cnpj'] ?? 'N/A') ?></strong>,
+                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($parcela['cliente_cpf_cnpj'] ?? 'N/A') ?></strong><?= $identificacaoCliente ?>,
                 doravante denominado(a) <strong>DEVEDOR(A)</strong>,
                 promete pagar ao <strong>CREDOR</strong> ou a sua ordem, a importancia de
                 <strong><?= currency_format_extenso((float) ($parcela['valor_parcela'] ?? 0)) ?></strong>,

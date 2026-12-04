@@ -60,6 +60,24 @@ rejeitaNacionalXSD(fn () => $validador->validarDPS(str_replace('<nDPS>1</nDPS>',
 rejeitaNacionalXSD(fn () => $validador->validarDPS('<DPS>'), 'malformado');
 rejeitaNacionalXSD(fn () => $validador->validarDPS('<!DOCTYPE DPS SYSTEM "file:///etc/passwd"><DPS/>'), 'DTD');
 
+$comEndereco = $dados;
+$comEndereco['tomador']['endereco'] = [
+    'logradouro' => 'Rua de Teste',
+    'numero' => '63',
+    'bairro' => 'Bairro de Teste',
+    'cep' => '50010000',
+    'codigo_municipio' => '2611606',
+];
+$xmlEndereco = $gerador->gerarXML($comEndereco);
+assertNacionalXSD(str_contains($xmlEndereco, '<nro>63</nro>'), 'A DPS deve incluir o número do endereço.');
+foreach (['0', '63', '09', '503'] as $numeroEndereco) {
+    $validador->validarDPS(str_replace('<nro>63</nro>', '<nro>' . $numeroEndereco . '</nro>', $xmlEndereco));
+}
+foreach ([' 63', '63 ', "6\u{200B}3"] as $numeroEndereco) {
+    $xmlInvalido = str_replace('<nro>63</nro>', '<nro>' . $numeroEndereco . '</nro>', $xmlEndereco);
+    rejeitaNacionalXSD(fn () => $validador->validarDPS($xmlInvalido), 'nro');
+}
+
 foreach ([1, 2, 3] as $apuracao) {
     $dados['prestador']['reg_apuracao_sn'] = $apuracao;
     $xml = $gerador->gerarXML($dados);

@@ -40,9 +40,8 @@ final class NFSeXSDNacional
     }
 
     /**
-     * Os originais permanecem intactos. O pacote oficial usa âncoras PCRE na
-     * série, embora XSD 1.0 as interprete como caracteres literais. Corrigir só
-     * essa expressão em memória permite validar séries numéricas no libxml.
+     * Adapta em memória os padrões de série e texto para o libxml,
+     * preservando os arquivos originais do pacote oficial.
      */
     private function schemaParaLibxml(string $arquivo): string
     {
@@ -91,6 +90,12 @@ final class NFSeXSDNacional
         foreach ($xpath->query('//xs:simpleType[@name="TSSerieDPS"]/xs:restriction/xs:pattern') as $pattern) {
             if ($pattern->getAttribute('value') === '^0{0,4}\\d{1,5}$') {
                 $pattern->setAttribute('value', '[0-9]{1,5}');
+            }
+        }
+        foreach ($xpath->query('//xs:simpleType[@name="TSString"]/xs:restriction/xs:pattern') as $pattern) {
+            if ($pattern->getAttribute('value') === '[!-ÿ]{1}[ -ÿ]{0,}[!-ÿ]{1}|[!-ÿ]{1}') {
+                // O libxml 2.9.1 rejeita dois caracteres com {0,}; * tem a mesma semântica.
+                $pattern->setAttribute('value', '[!-ÿ]{1}[ -ÿ]*[!-ÿ]{1}|[!-ÿ]{1}');
             }
         }
         return $schema->saveXML();

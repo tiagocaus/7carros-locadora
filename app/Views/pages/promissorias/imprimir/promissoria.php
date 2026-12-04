@@ -220,7 +220,7 @@
                 <?php if ($todasPagas): ?>
                 Pelo presente instrumento particular, declara-se que
                 <strong><?= htmlspecialchars($promissoria['cliente_nome'] ?? 'N/A') ?></strong>,
-                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($promissoria['cliente_cpf_cnpj'] ?? 'N/A') ?></strong>,
+                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($promissoria['cliente_cpf_cnpj'] ?? 'N/A') ?></strong><?= $identificacaoCliente ?>,
                 <strong>PAGOU</strong> ao <strong>CREDOR</strong> a importancia total de
                 <strong><?= currency_format_extenso((float) ($promissoria['valor_total'] ?? 0)) ?></strong>,
                 em <strong><?= htmlspecialchars($promissoria['qtd_parcelas'] ?? 0) ?></strong> parcela(s),
@@ -228,7 +228,7 @@
                 <?php else: ?>
                 Pelo presente instrumento particular de confissao de divida,
                 <strong><?= htmlspecialchars($promissoria['cliente_nome'] ?? 'N/A') ?></strong>,
-                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($promissoria['cliente_cpf_cnpj'] ?? 'N/A') ?></strong>,
+                inscrito(a) no CPF/CNPJ sob o n. <strong><?= htmlspecialchars($promissoria['cliente_cpf_cnpj'] ?? 'N/A') ?></strong><?= $identificacaoCliente ?>,
                 doravante denominado(a) <strong>DEVEDOR(A)</strong>,
                 promete pagar ao <strong>CREDOR</strong> ou a sua ordem, a importancia total de
                 <strong><?= currency_format_extenso((float) ($promissoria['valor_total'] ?? 0)) ?></strong>,

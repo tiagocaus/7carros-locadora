@@ -8,10 +8,12 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Views\Template;
 use App\Models\Assinatura;
+use App\Models\Cliente;
 use App\Models\Promissoria;
 use App\Models\MatrizFilial;
 use App\Helpers\FilialHelper;
 use App\Helpers\PdfHelper;
+use App\I18n\TemplateVariables;
 use App\Services\AuditLogService;
 use App\Services\PromissoriaTemplateService;
 
@@ -1138,6 +1140,7 @@ class PromissoriasController
             // Montar contexto para renderizacao
             $context = $this->montarContextoPromissoria($promissoria, $empresa);
             $textoLegal = $templateService->render($templateSlug, $context);
+            $identificacaoCliente = empty($textoLegal) ? $this->montarIdentificacaoCliente($context) : '';
 
             $assinatura = (new Assinatura())->buscarPorPromissoria($codigo, 'cliente', $chave);
             $assinaturaPath = !empty($assinatura['arquivo'])
@@ -1226,6 +1229,7 @@ class PromissoriasController
             // Montar contexto para renderizacao
             $context = $this->montarContextoParcela($parcelaData, $empresa);
             $textoLegal = $templateService->render($templateSlug, $context);
+            $identificacaoCliente = empty($textoLegal) ? $this->montarIdentificacaoCliente($context) : '';
 
             $assinatura = (new Assinatura())->buscarPorPromissoria($codigo, 'cliente', $chave);
             $assinaturaPath = !empty($assinatura['arquivo'])
@@ -1266,25 +1270,12 @@ class PromissoriasController
      */
     private function montarContextoPromissoria(array $promissoria, ?array $empresa): array
     {
-        // Montar endereco completo do cliente
-        $enderecoCompleto = $this->montarEnderecoCompleto(
-            $promissoria['cliente_endereco'] ?? '',
-            $promissoria['cliente_numero'] ?? '',
-            $promissoria['cliente_bairro'] ?? '',
-            $promissoria['cliente_cidade'] ?? '',
-            $promissoria['cliente_estado'] ?? '',
-            $promissoria['cliente_cep'] ?? ''
-        );
+        $cliente = $this->montarContextoCliente($promissoria);
 
         return [
-            'cliente' => [
-                'nome' => $promissoria['cliente_nome'] ?? '',
-                'cpf_cnpj' => $promissoria['cliente_cpf_cnpj'] ?? '',
-                'rg' => $promissoria['cliente_rg'] ?? '',
-                'endereco_completo' => $enderecoCompleto,
-            ],
+            'cliente' => $cliente,
             'empresa' => [
-                'cidade' => $empresa['cidade'] ?? ($promissoria['cliente_cidade'] ?? ''),
+                'cidade' => $empresa['cidade'] ?? $cliente['cidade'],
             ],
             'promissoria' => [
                 'codigo' => $promissoria['codigo_base'] ?? '',
@@ -1303,25 +1294,12 @@ class PromissoriasController
      */
     private function montarContextoParcela(array $parcela, ?array $empresa): array
     {
-        // Montar endereco completo do cliente
-        $enderecoCompleto = $this->montarEnderecoCompleto(
-            $parcela['cliente_endereco'] ?? '',
-            $parcela['cliente_numero'] ?? '',
-            $parcela['cliente_bairro'] ?? '',
-            $parcela['cliente_cidade'] ?? '',
-            $parcela['cliente_estado'] ?? '',
-            $parcela['cliente_cep'] ?? ''
-        );
+        $cliente = $this->montarContextoCliente($parcela);
 
         return [
-            'cliente' => [
-                'nome' => $parcela['cliente_nome'] ?? '',
-                'cpf_cnpj' => $parcela['cliente_cpf_cnpj'] ?? '',
-                'rg' => $parcela['cliente_rg'] ?? '',
-                'endereco_completo' => $enderecoCompleto,
-            ],
+            'cliente' => $cliente,
             'empresa' => [
-                'cidade' => $empresa['cidade'] ?? ($parcela['cliente_cidade'] ?? ''),
+                'cidade' => $empresa['cidade'] ?? $cliente['cidade'],
             ],
             'promissoria' => [
                 'codigo' => $parcela['codigo_base'] ?? '',
@@ -1339,37 +1317,32 @@ class PromissoriasController
         ];
     }
 
-    /**
-     * Monta endereco completo formatado
-     */
-    private function montarEnderecoCompleto(string $endereco, string $numero, string $bairro, string $cidade, string $estado, string $cep): string
+    private function montarContextoCliente(array $documento): array
     {
-        $partes = [];
+        $idCliente = (int) ($documento['id_cliente'] ?? 0);
+        $cliente = $idCliente > 0 ? (new Cliente())->buscarPorId($idCliente) : null;
 
-        if (!empty($endereco)) {
-            $parte = $endereco;
-            if (!empty($numero)) {
-                $parte .= ', n. ' . $numero;
-            }
-            $partes[] = $parte;
-        }
+        return array_map(static fn(string $valor): string => htmlspecialchars(trim($valor)), [
+            'nome' => $documento['cliente_nome'] ?? '',
+            'cpf_cnpj' => $documento['cliente_cpf_cnpj'] ?? '',
+            'rg' => $cliente['rg_ie'] ?? '',
+            'rg_ie' => $cliente['rg_ie'] ?? '',
+            'endereco' => $cliente['rua'] ?? '',
+            'numero' => $cliente['numero'] ?? '',
+            'complemento' => $cliente['complemento'] ?? '',
+            'bairro' => $cliente['bairro'] ?? '',
+            'cidade' => $cliente['cidade'] ?? '',
+            'uf' => $cliente['estado'] ?? '',
+            'cep' => $cliente['cep'] ?? '',
+        ]);
+    }
 
-        if (!empty($bairro)) {
-            $partes[] = $bairro;
-        }
+    private function montarIdentificacaoCliente(array $context): string
+    {
+        $rg = TemplateVariables::resolve('cliente.rg', $context);
+        $endereco = TemplateVariables::resolve('cliente.endereco_completo', $context);
 
-        if (!empty($cidade)) {
-            $cidadeEstado = $cidade;
-            if (!empty($estado)) {
-                $cidadeEstado .= '/' . $estado;
-            }
-            $partes[] = $cidadeEstado;
-        }
-
-        if (!empty($cep)) {
-            $partes[] = 'CEP ' . $cep;
-        }
-
-        return implode(', ', $partes);
+        return ($rg !== null ? ", portador(a) do RG n. <strong>{$rg}</strong>" : '')
+            . ($endereco !== null ? ", residente e domiciliado(a) em <strong>{$endereco}</strong>" : '');
     }
 }
