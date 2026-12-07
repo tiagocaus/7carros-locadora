@@ -14,7 +14,7 @@ descritas no [roteiro de implantação](../PLANO-MCP.md).
 | Assistente próprio de teste | Fluxo local de autorização, consulta, renovação e revogação validado; não é homologação externa |
 | ChatGPT | Autorização, consulta, renovação após expiração e revogação homologadas externamente. Liberação global ativa. |
 | Claude Code | Autorização, consulta, renovação após expiração, revogação e reconexão homologadas externamente. Liberação global ativa. |
-| Claude web | Consulta validada no piloto. Renovação e revogação pendentes. |
+| Claude web | Autorização, consulta, renovação, revogação e reconexão homologadas externamente. Liberação global ativa. |
 | Dependências e migration de produção | Execução confirmada pelo responsável; diagnóstico de produção aprovado na ativação global |
 | Liberação de locadoras | Modo global ativo para aplicativos homologados; piloto preservado como opção restrita |
 
@@ -311,7 +311,8 @@ Variáveis documentadas em `.env.example`:
 
 - `MCP_ENABLED=false`: desativada por padrão; desligar interrompe acesso e emissões.
 - `MCP_PILOT_MODE=false`: em produção, aplica a política de homologação e permite
-  o [piloto exclusivo do Claude Code](#operação-no-servidor) quando configurado.
+  o [piloto exclusivo do Claude Code](#operação-no-servidor) ou do
+  [Claude web](#claude-no-site-claudeai--conector-remoto) quando configurado.
   Com `true`, o piloto geral limita o acesso pelas três listas abaixo.
 - `MCP_ALL_TENANTS=false`: fora do piloto, `true` libera locadoras atuais e futuras sem lista; não concede permissões nem dispensa consentimento ou homologação. Em piloto, as listas continuam obrigatórias mesmo com essa flag. Somente o valor literal `true` amplia acesso.
 - `MCP_PILOT_EMPLOYEE_IDS`: IDs numéricos de funcionários autorizados, separados por vírgula.
@@ -1041,11 +1042,57 @@ com pagina=1, por_pagina=100 e `pergunta_usuario` literal. A chamada foi permiti
 uma única vez e a resposta informou 19 veículos. O Claude acrescentou uma divisão
 por situação cuja soma estava incorreta; esse texto extra é interpretação da IA
 e não constitui validação de agrupamentos do MCP. Nenhum conector de outro serviço
-foi removido ou substituído. Rotação e revogação deste cliente web ainda não foram
-homologadas externamente; permanecem cobertas nos testes locais do fluxo comum.
+foi removido ou substituído. Naquele teste, a rotação e a revogação permaneciam
+pendentes. A homologação externa foi concluída em 07/12/2026.
 
 Referência oficial consultada em 16/11/2026:
 https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
+
+### Piloto exclusivo e homologação do Claude web
+
+O Claude web está homologado e liberado em produção desde 07/12/2026. A
+locadora deve atribuir ao funcionário ativo `mcp.conectar` e as permissões dos
+módulos que ele pode consultar. O funcionário se conecta pelo conector
+personalizado no Claude web e autoriza as categorias no 7Carros. Uma conexão
+já configurada pode ser reautorizada usando **Reconectar**.
+
+O procedimento abaixo descreve a execução do piloto para homologação.
+
+Com `MCP_PILOT_MODE=false` e `MCP_ALL_TENANTS=true`, acrescente somente
+`7carros-claude-web` a `MCP_PILOT_CLIENT_IDS` para iniciar o piloto web.
+As listas existentes devem resolver exatamente uma locadora e um funcionário.
+O ChatGPT e o Claude Code homologados continuam em modo global quando seus IDs
+estão fora do piloto. Confira `claude_web_pilot: true`, `pilot_mode: false`
+e `ready_to_enable: true` no diagnóstico:
+
+```bash
+/opt/alt/php83/usr/bin/php scripts/mcp-cadastrar-aplicativo.php --env=production --client-id=7carros-claude-web --check --username=tiagocaus
+```
+
+Inicie uma nova conexão dentro de **Personalização → Conectores** no Claude web.
+Após o consentimento, teste uma consulta de frota e repita após a expiração do
+access token. Confirme na auditoria a renovação na mesma conexão e a rotação do
+refresh token. Revogue pelo 7Carros, comprove o bloqueio de uma nova consulta
+e valide a recuperação em uma nova conexão. Registre a homologação pelo script
+operacional com as evidências e retire apenas o ID web da lista do piloto.
+Confira consultas em modo global no Claude web, no ChatGPT e no Claude Code.
+Se a validação global do Claude web falhar, recoloque o ID web no piloto para
+restringir o cliente novamente.
+
+### Evidências de homologação e liberação global — 07/12/2026
+
+| Etapa | Resultado em produção (horário do servidor) | Referência |
+|---|---|---|
+| Autorização e primeira consulta | Consentimento às 09:51:13 e total de 19 veículos às 09:52:12 | `27ac761dd7c0e0d947711aded237936a`, `439a9af847ce53f20f7030b94ae1ecb5` |
+| Renovação | Claude renovou às 10:00:16 na mesma conexão e rotacionou o refresh token. A consulta às 10:01:31, depois do vencimento original às 10:01:14, passou sem novo consentimento | `14d356be29330cdb6f024b71327709b4`, `75f9905a1e83c2f0b526893974f5c56c` |
+| Revogação e bloqueio | Conexão revogada no 7Carros às 10:02:01. A consulta e a renovação seguintes foram bloqueadas | `05b8e27d40e6d4d574c30817784cda6a`, `8d5b99e3c7b6e9b0718bc701ff3e0079`, `5bb8f52c350639cbb05782f461b3afd9` |
+| Reconexão e recuperação | Consentimento de Frota em nova conexão, seguido de consulta com total de 19 veículos | `068b5e7cbc7886f7973b3d450dfeff34`, `7f43d86b38d135c80aa9e2b4d5ed2d50` |
+| Consulta em modo global | Claude web retornou 19 veículos às 10:04:00 | `b3dc8bbb4f813289a52d6b6291912f12` |
+
+A homologação foi registrada pelo script operacional e somente o ID
+`7carros-claude-web` foi retirado da lista do piloto. Os três clientes foram
+confirmados no diagnóstico em modo global. O ChatGPT também consultou 19
+veículos às 10:04:14, referência `7c4fb938d7fdb7df8710a05275cc30a4`.
 
 ## Downloads na administração IA/MCP — 16/11/2026
 
@@ -1088,7 +1135,7 @@ acesso. O piloto tem prioridade e continua exigindo as listas de locadoras,
 funcionários e aplicativos. Fora dele, `MCP_ALL_TENANTS=true` permite qualquer
 locadora atual ou futura, sem consultar uma lista de chaves. Identidade ativa,
 aplicativo habilitado e homologado em produção (ou incluído no piloto exclusivo
-do Claude Code), permissões, escopos, filiais,
+do Claude Code ou do Claude web), permissões, escopos, filiais,
 consentimento e revogação continuam obrigatórios. Chave vazia não é aceita.
 
 Sem a nova variável ou com valor diferente de `true`, o comportamento restrito

@@ -54,14 +54,14 @@ final class Readiness
             ? !isset($metadata['document'])
             : isset($metadata['document']) && ClientRegistry::fingerprint($document) === ClientRegistry::fingerprint($metadata['document']);
         $pilot = ClientPolicy::pilotMode();
-        $claudeCodePilot = ClientPolicy::claudeCodePilot($clientId);
-        $restrictedPilot = $pilot || $claudeCodePilot;
+        $exclusiveClaudePilot = ClientPolicy::exclusiveClaudePilot($clientId);
+        $restrictedPilot = $pilot || $exclusiveClaudePilot;
         $global = !$restrictedPilot && Config::allTenants();
         $checks['politica_cliente'] = $client !== null && ClientPolicy::permitsConfiguredClient($client);
         $allowedTenants = ClientPolicy::items('MCP_PILOT_TENANTS');
         $tenants = $tenant !== null ? [$tenant] : ($global ? [] : $allowedTenants);
         $checks['locadoras_configuradas'] = $global || $allowedTenants !== [];
-        $checks['locadora_diagnostico_permitida'] = (!$claudeCodePilot || $checks['politica_cliente'])
+        $checks['locadora_diagnostico_permitida'] = (!$exclusiveClaudePilot || $checks['politica_cliente'])
             && $tenants !== [] && ($global
             || ($tenant === null || in_array($tenant, $allowedTenants, true)));
         $resolved = [];
@@ -77,7 +77,9 @@ final class Readiness
             && $resolved[0]['mcp_conectar'] && $resolved[0]['incluido_no_piloto'];
         $checks['piloto_exclusivo_do_funcionario'] = !$restrictedPilot || (count($resolved) === 1 && ClientPolicy::employeeIds() === [$resolved[0]['employee_id']]);
         return ['ready_to_enable' => !in_array(false, $checks, true), 'mcp_enabled' => Config::enabled(),
-            'pilot_mode' => $pilot, 'claude_code_pilot' => $claudeCodePilot, 'all_tenants' => $global,
+            'pilot_mode' => $pilot, 'all_tenants' => $global,
+            'claude_code_pilot' => $exclusiveClaudePilot && $clientId === ClientRegistry::CLAUDE_CODE_CLIENT_ID,
+            'claude_web_pilot' => $exclusiveClaudePilot && $clientId === ClientRegistry::CLAUDE_WEB_CLIENT_ID,
             'client_id' => $clientId, 'checks' => $checks, 'employee' => $resolved,
             'negotiated' => $document === null ? null : ClientRegistry::capabilities($document),
             'note' => $global && $tenant === null

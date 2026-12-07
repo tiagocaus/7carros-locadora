@@ -530,8 +530,19 @@ ativação.
 - [x] Confirmar consultas em modo global pelo Claude Code e pelo ChatGPT.
 - [ ] Validar a instalação em uma segunda locadora com seu próprio funcionário
   autorizado, incluindo a importação do ZIP privado no ChatGPT.
-- [ ] Concluir renovação e revogação externas do conector Claude web.
 
 O [registro de homologação no guia MCP](docs/mcp.md#homologação-externa-do-claude-code-e-liberação-global--07122026)
 detalha os horários e as referências. Os registros anteriores descrevem o estado
 da integração na data de cada etapa.
+
+### Homologação Claude web e modo global ativos — 07/12/2026
+
+- [x] Estender o piloto exclusivo ao cliente web com as listas existentes,
+  preservando o acesso global do ChatGPT e do Claude Code.
+- [x] Validar autorização, consulta, renovação com rotação, revogação,
+  bloqueio e reconexão no conector do Claude web.
+- [x] Registrar a homologação, retirar somente o ID do cliente web da lista do
+  piloto e confirmar a consulta no Claude web em modo global.
+
+O [registro de homologação web](docs/mcp.md#evidências-de-homologação-e-liberação-global--07122026)
+detalha os horários e as referências.

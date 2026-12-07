@@ -36,9 +36,9 @@ final class ClientPolicy
         return Config::enabled() && self::permitsConfiguredClient($client);
     }
 
-    public static function claudeCodePilot(string $clientId): bool
+    public static function exclusiveClaudePilot(string $clientId): bool
     {
-        return $clientId === ClientRegistry::CLAUDE_CODE_CLIENT_ID
+        return in_array($clientId, [ClientRegistry::CLAUDE_CODE_CLIENT_ID, ClientRegistry::CLAUDE_WEB_CLIENT_ID], true)
             && Config::value('APP_ENV', 'development') === 'production'
             && !self::pilotMode()
             && Config::allTenants()
@@ -54,7 +54,7 @@ final class ClientPolicy
             return self::employeeIds() !== [] && self::items('MCP_PILOT_TENANTS') !== []
                 && in_array($clientId, self::items('MCP_PILOT_CLIENT_IDS'), true);
         }
-        if (self::claudeCodePilot($clientId)) {
+        if (self::exclusiveClaudePilot($clientId)) {
             $tenants = self::items('MCP_PILOT_TENANTS');
             return count(self::employeeIds()) === 1 && count($tenants) === 1
                 && strlen($tenants[0]) <= 45 && !preg_match('/[\x00-\x20\x7f]/', $tenants[0]);
@@ -65,7 +65,7 @@ final class ClientPolicy
     public static function permitsIdentity(array $client, string $chave, int $employeeId): bool
     {
         if (!self::permitsClient($client) || !Config::enabled($chave)) return false;
-        if (self::claudeCodePilot($client['client_id'])) {
+        if (self::exclusiveClaudePilot($client['client_id'])) {
             return self::items('MCP_PILOT_TENANTS') === [$chave] && self::employeeIds() === [$employeeId];
         }
         return !self::pilotMode() || in_array($employeeId, self::employeeIds(), true);

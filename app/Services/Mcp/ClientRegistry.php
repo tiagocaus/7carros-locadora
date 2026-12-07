@@ -7,6 +7,7 @@ namespace App\Services\Mcp;
 final class ClientRegistry
 {
     public const CLAUDE_CODE_CLIENT_ID = '7carros-claude-code';
+    public const CLAUDE_WEB_CLIENT_ID = '7carros-claude-web';
     public const CLAUDE_CODE_REDIRECTS = [
         'http://localhost:8765/callback',
         'http://127.0.0.1:8765/callback',

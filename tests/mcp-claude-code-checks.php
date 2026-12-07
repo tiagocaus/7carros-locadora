@@ -9,7 +9,7 @@ $claudeId = ClientRegistry::CLAUDE_CODE_CLIENT_ID;
 $existingClaude = $store->registeredClient($claudeId);
 if ($existingClaude === null) {
     $store->registerClient($claudeId, 'Claude Code', ClientRegistry::CLAUDE_CODE_REDIRECTS, null, null, false);
-    $claudeClientCreated = true;
+    $createdClaudeClients[] = $claudeId;
 } else {
     checkMcp((int) $existingClaude['enabled'] === 1 && $existingClaude['secret_hash'] === null && $existingClaude['metadata'] === null
         && json_decode($existingClaude['redirect_uris'], true) === ClientRegistry::CLAUDE_CODE_REDIRECTS,
@@ -93,6 +93,44 @@ foreach (ClientRegistry::CLAUDE_CODE_REDIRECTS as $callback) {
     checkMcp((new Gateway())->handle($revokeClaude)->getStatusCode() === 200, 'Revogação Claude aceita a credencial própria.');
     [$statusClaude] = requestMcp('tools/list', [], $nextClaude['access_token']);
     checkMcp($statusClaude === 401, 'Revogação Claude invalida o acesso da conexão.');
+}
+$claudeWebId = ClientRegistry::CLAUDE_WEB_CLIENT_ID;
+$webCallback = 'https://claude.ai/api/mcp/auth_callback';
+$existingClaudeWeb = $store->registeredClient($claudeWebId);
+if ($existingClaudeWeb === null) {
+    $store->registerClient($claudeWebId, 'Claude', [$webCallback], null, null, false);
+    $createdClaudeClients[] = $claudeWebId;
+} else {
+    checkMcp((int) $existingClaudeWeb['enabled'] === 1 && $existingClaudeWeb['secret_hash'] === null
+        && json_decode($existingClaudeWeb['redirect_uris'], true) === [$webCallback],
+        'Cliente web preexistente deve coincidir; o teste preserva seu cadastro.');
+}
+putenv('MCP_PILOT_CLIENT_IDS=' . $claudeWebId);
+$webReport = Readiness::report($store, $claudeWebId, null, $username);
+checkMcp($webReport['ready_to_enable'] && $webReport['claude_web_pilot'] && !$webReport['claude_code_pilot']
+    && !$webReport['all_tenants'] && !$webReport['pilot_mode'], 'Diagnóstico identifica somente o piloto web.');
+foreach ([[$a, $otherEmployee], [$b, $employees[$b]]] as [$outsideTenant, $outsideEmployee]) {
+    $blocked = false;
+    try { grantMcp($outsideTenant, $outsideEmployee, $claudeWebId, ['frota:read'], $webCallback); }
+    catch (RuntimeException $exception) { $blocked = $exception->getCode() === 403; }
+    checkMcp($blocked, 'Claude web recusa consentimento fora do par autorizado.');
+}
+$webGrant = grantMcp($a, $employees[$a], $claudeWebId, ['frota:read'], $webCallback);
+[$webStatus, $webTokens] = tokenMcp($webGrant);
+checkMcp($webStatus === 200 && isset($webTokens['access_token'], $webTokens['refresh_token']),
+    'Claude web troca código sem segredo e recebe tokens.');
+$webRefresh = ['grant_type' => 'refresh_token', 'refresh_token' => $webTokens['refresh_token'],
+    'client_id' => $claudeWebId, 'resource' => Config::resource()];
+[$webStatus, $webNewTokens] = tokenMcp($webRefresh);
+checkMcp($webStatus === 200 && $webNewTokens['refresh_token'] !== $webTokens['refresh_token'], 'Claude web rotaciona refresh.');
+[$chatgptStatus] = requestMcp('tools/list', [], $chatgptTokens['access_token']);
+checkMcp($chatgptStatus === 200, 'Cliente CIMD global continua autenticado fora do piloto web.');
+if ((int) ($existingClaudeWeb['homologated'] ?? 0) === 0) {
+    putenv('MCP_PILOT_CLIENT_IDS=');
+    [$webStatus] = requestMcp('tools/list', [], $webNewTokens['access_token']);
+    checkMcp($webStatus === 401, 'Retirar piloto bloqueia access token do cliente web pendente.');
+    [$webStatus] = tokenMcp(array_replace($webRefresh, ['refresh_token' => $webNewTokens['refresh_token']]));
+    checkMcp($webStatus >= 400, 'Retirar piloto bloqueia renovação do cliente web pendente.');
 }
 putenv('APP_ENV=development');
 putenv('MCP_ALL_TENANTS=false');

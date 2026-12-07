@@ -86,10 +86,11 @@ function setEmployeeMcp(string $tenant, int $employee, array $values): void {
     global $qb;
     $qb->table('funcionarios')->withChave($tenant)->where('id', '=', $employee)->update($values);
 }
-function grantMcp(string $tenant, int $employee, string $clientId, array $scopes): array {
+function grantMcp(string $tenant, int $employee, string $clientId, array $scopes,
+    string $callback = 'https://assistant.example.test/callback'): array {
     global $store;
     $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
-    $query = ['client_id' => $clientId, 'response_type' => 'code', 'redirect_uri' => 'https://assistant.example.test/callback',
+    $query = ['client_id' => $clientId, 'response_type' => 'code', 'redirect_uri' => $callback,
         'scope' => implode(' ', $scopes), 'resource' => Config::resource(), 'state' => bin2hex(random_bytes(16)),
         'code_challenge_method' => 'S256', 'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=')];
     $service = new AuthorizationService($store);
@@ -101,7 +102,7 @@ function grantMcp(string $tenant, int $employee, string $clientId, array $scopes
     return ['grant_type' => 'authorization_code', 'client_id' => $clientId, 'code' => $location['code'],
         'code_verifier' => $verifier, 'redirect_uri' => $query['redirect_uri'], 'resource' => Config::resource()];
 }
-$claudeClientCreated = false;
+$createdClaudeClients = [];
 $roles = []; $branches = []; $employees = []; $clients = []; $vehicles = [];
 try {
     $store->registerClient($clientId, 'Assistente de teste', ['https://assistant.example.test/callback'], null, null, false);
@@ -510,8 +511,9 @@ try {
     }
     foreach ($roles as $role) $qb->table('funcionarios_role_permissions')->withoutChave()->where('role_id', '=', $role)->delete();
     foreach ([$a, $b] as $tenant) $qb->table('funcionarios_roles')->withChave($tenant)->delete();
-    if ($claudeClientCreated) $qb->table('mcp_clients')->withoutChave()->where('client_id', '=', ClientRegistry::CLAUDE_CODE_CLIENT_ID)->delete();
-    foreach ([$clientId, $cimdClientId] as $cleanupClient) $qb->table('mcp_clients')->withoutChave()->where('client_id', '=', $cleanupClient)->delete();
+    foreach ([$clientId, $cimdClientId, ...$createdClaudeClients] as $cleanupClient) {
+        $qb->table('mcp_clients')->withoutChave()->where('client_id', '=', $cleanupClient)->delete();
+    }
     session_write_close();
     foreach (glob($directory . '/*') as $file) unlink($file); rmdir($directory);
     foreach ([$a, $b, 'oauth:127.0.0.1', 'rate-' . $run] as $tenant) {

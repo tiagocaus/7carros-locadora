@@ -117,13 +117,14 @@ try {
     putenv('MCP_PILOT_MODE=false');
     $claudeId = ClientRegistry::CLAUDE_CODE_CLIENT_ID;
     $claude = array_replace($pending, ['client_id' => $claudeId]);
-    $claudeWeb = array_replace($pending, ['client_id' => '7carros-claude-web']);
-    putenv('MCP_PILOT_CLIENT_IDS=' . $id . ',' . $claudeId . ',7carros-claude-web');
+    $claudeWebId = ClientRegistry::CLAUDE_WEB_CLIENT_ID;
+    $claudeWeb = array_replace($pending, ['client_id' => $claudeWebId]);
+    putenv('MCP_PILOT_CLIENT_IDS=' . $id . ',' . $claudeId);
     expectCimd(ClientPolicy::permitsIdentity($claude, 'tenant-test-a', 123), 'Claude Code pendente pode usar as listas existentes em modo global.');
     expectCimd(!ClientPolicy::permitsIdentity($claude, 'tenant-test-b', 123), 'Claude Code em piloto recusa outra locadora.');
     expectCimd(!ClientPolicy::permitsIdentity($claude, 'tenant-test-a', 124), 'Claude Code em piloto recusa outro funcionário.');
     expectCimd(ClientPolicy::permitsIdentity($homologated, 'tenant-test-b', 124), 'Piloto do Claude Code não restringe ChatGPT global.');
-    expectCimd(!ClientPolicy::permitsClient($claudeWeb), 'Piloto exclusivo não admite Claude web pendente mesmo listado.');
+    expectCimd(!ClientPolicy::permitsClient($claudeWeb), 'Claude web pendente fora da lista é bloqueado.');
     expectCimd(!ClientPolicy::permitsClient(array_replace($claude, ['enabled' => 0])), 'Piloto exclusivo não admite cliente desabilitado.');
     $claudeHomologated = array_replace($claude, ['homologated' => 1]);
     foreach (['MCP_PILOT_TENANTS' => ['', 'tenant-test-a,tenant-test-b', 'tenant inválido'],
@@ -140,6 +141,18 @@ try {
     putenv('MCP_PILOT_CLIENT_IDS=' . $id);
     expectCimd(!ClientPolicy::permitsClient($claude), 'Retirar o ID encerra piloto do cliente pendente.');
     expectCimd(ClientPolicy::permitsIdentity($claudeHomologated, 'tenant-test-b', 124), 'Retirar o ID libera cliente homologado pelo modo global.');
+    putenv('MCP_PILOT_CLIENT_IDS=' . $claudeWebId . ',outro-cliente-pendente');
+    expectCimd(ClientPolicy::permitsIdentity($claudeWeb, 'tenant-test-a', 123), 'Claude web em piloto autoriza o par configurado.');
+    expectCimd(!ClientPolicy::permitsIdentity($claudeWeb, 'tenant-test-b', 123), 'Claude web recusa outra locadora.');
+    expectCimd(!ClientPolicy::permitsIdentity($claudeWeb, 'tenant-test-a', 124), 'Claude web recusa outro funcionário.');
+    expectCimd(!ClientPolicy::permitsClient(array_replace($pending, ['client_id' => 'outro-cliente-pendente'])), 'Listar outro cliente não estende o piloto Claude.');
+    expectCimd(ClientPolicy::permitsIdentity($homologated, 'tenant-test-b', 124), 'ChatGPT continua global durante o piloto web.');
+    expectCimd(ClientPolicy::permitsIdentity($claudeHomologated, 'tenant-test-b', 124), 'Claude Code continua global durante o piloto web.');
+    putenv('MCP_PILOT_TENANTS=tenant-test-a,tenant-test-b');
+    expectCimd(!ClientPolicy::permitsClient($claudeWeb), 'Claude web em piloto exige uma única locadora.');
+    putenv('MCP_PILOT_TENANTS=tenant-test-a');
+    putenv('MCP_PILOT_CLIENT_IDS=');
+    expectCimd(!ClientPolicy::permitsClient($claudeWeb), 'Retirar o ID bloqueia Claude web pendente.');
     putenv('MCP_ENABLED=false');
     expectCimd(!ClientPolicy::permitsClient($homologated), 'Desligar MCP interrompe todo acesso.');
     putenv('MCP_ENABLED=true');putenv('MCP_PILOT_MODE=invalid');
