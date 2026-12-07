@@ -1,10 +1,10 @@
 # Integração IA/MCP
 
-## Estado da entrega — 16/11/2026
+## Estado da entrega — 07/12/2026
 
-Implementado e validado localmente, com feature flag desativada por padrão. A
-publicação dos arquivos não instala dependências, não executa migrations e não
-habilita a integração. O [roteiro de implantação](../PLANO-MCP.md) mantém o checklist.
+O MCP está ativo em produção para os clientes homologados. Em ambientes novos,
+a integração começa desativada e depende da configuração e implantação
+descritas no [roteiro de implantação](../PLANO-MCP.md).
 
 | Parte | Estado |
 |---|---|
@@ -12,7 +12,9 @@ habilita a integração. O [roteiro de implantação](../PLANO-MCP.md) mantém o
 | Transporte oficial, OAuth, contexto, consultas e administração | Implementados; testes locais aprovados |
 | Banco local | Migration `00441_create_mcp_integration.php` aplicada pelo executor oficial |
 | Assistente próprio de teste | Fluxo local de autorização, consulta, renovação e revogação validado; não é homologação externa |
-| ChatGPT e Claude | ChatGPT: autorização, consulta, renovação após expiração e revogação homologadas externamente; liberação global ativa. Claude web: consulta validada, renovação/revogação pendentes; Claude Code: homologação externa pendente |
+| ChatGPT | Autorização, consulta, renovação após expiração e revogação homologadas externamente. Liberação global ativa. |
+| Claude Code | Autorização, consulta, renovação após expiração, revogação e reconexão homologadas externamente. Liberação global ativa. |
+| Claude web | Consulta validada no piloto. Renovação e revogação pendentes. |
 | Dependências e migration de produção | Execução confirmada pelo responsável; diagnóstico de produção aprovado na ativação global |
 | Liberação de locadoras | Modo global ativo para aplicativos homologados; piloto preservado como opção restrita |
 
@@ -63,17 +65,17 @@ exibida no ChatGPT pode depender da identidade da conta; publicação pública u
 identidade verificada. A atualização do servidor não preenche por si só os campos
 de apresentação do plugin criado apenas pelo formulário de URL.
 
-Caminho confirmado no navegador: **Plugins → Adicionar → Enviar arquivo compactado
-do plugin**. O usuário fará o upload e a instalação privados. Não foram alterados
-os limites do piloto, as ENVs, as permissões ou o cadastro do cliente OAuth. Não há
-submissão pública, migration ou instalação de dependências nesta atualização.
+Caminho conferido no navegador em 16/11/2026: **Plugins → Adicionar → Enviar
+arquivo compactado do plugin**. A integração ChatGPT foi homologada com a conexão
+existente e está liberada globalmente. O ZIP privado está disponível no painel
+IA/MCP para contas do ChatGPT com a opção de importar plugins privados.
 
 Validação: o manifest do plugin e o núcleo portátil de MCP passaram nos schemas
 Agent Plugins 1.0.0; a extensão OAuth/CIMD foi conferida separadamente com a
 referência OpenAI. O schema genérico MCP rejeita `extensions`, embora o exemplo
 OAuth da OpenAI o exija. O pacote segue o exemplo OpenAI, com essa divergência
-registrada. A aceitação do ZIP e a exibição final de site/desenvolvedor dependem
-do upload real, ainda pendente; não equivalem a homologação externa concluída.
+registrada. A instalação do ZIP privado do zero e a exibição final de
+site/desenvolvedor ainda precisam ser validadas em outra locadora.
 
 ## Endpoints e autenticação
 
@@ -308,8 +310,9 @@ infraestrutura OAuth, auditoria e último acesso da conexão.
 Variáveis documentadas em `.env.example`:
 
 - `MCP_ENABLED=false`: desativada por padrão; desligar interrompe acesso e emissões.
-- `MCP_PILOT_MODE=false`: em produção, exige aplicativo homologado. Com `true`, permite
-  testar aplicativo aprovado ainda pendente, limitado às três listas abaixo.
+- `MCP_PILOT_MODE=false`: em produção, aplica a política de homologação e permite
+  o [piloto exclusivo do Claude Code](#operação-no-servidor) quando configurado.
+  Com `true`, o piloto geral limita o acesso pelas três listas abaixo.
 - `MCP_ALL_TENANTS=false`: fora do piloto, `true` libera locadoras atuais e futuras sem lista; não concede permissões nem dispensa consentimento ou homologação. Em piloto, as listas continuam obrigatórias mesmo com essa flag. Somente o valor literal `true` amplia acesso.
 - `MCP_PILOT_EMPLOYEE_IDS`: IDs numéricos de funcionários autorizados, separados por vírgula.
 - `MCP_PILOT_CLIENT_IDS`: client IDs exatos autorizados no piloto, separados por vírgula.
@@ -902,16 +905,30 @@ continua exigindo o redirect exato do código e o verificador PKCE S256.
 
 ### Operação no servidor
 
-Após publicar os arquivos, executar na raiz do projeto no servidor (PHP 8.3):
+O cliente público já foi aprovado em produção. Para cadastrá-lo em um
+ambiente novo, execute na raiz do projeto no servidor (PHP 8.3):
 
 ```bash
 /opt/alt/php83/usr/bin/php scripts/mcp-cadastrar-aplicativo.php --env=production --client-id=7carros-claude-code --name='Claude Code' --redirect-uri=http://localhost:8765/callback --redirect-uri=http://127.0.0.1:8765/callback --approve
 ```
 
-Acrescentar `7carros-claude-code` ao valor existente de `MCP_PILOT_CLIENT_IDS` pelo
-terminal do servidor, preservando todos os IDs atuais e sem alterar tenants,
-funcionários ou permissões. Nunca enviar `.env.production` por FTP. Não mudar
-`MCP_CIMD_HOSTS`: o perfil Claude estático dispensa CIMD e DCR. Conferir prontidão:
+Com `MCP_PILOT_MODE=false` e `MCP_ALL_TENANTS=true`, a presença de
+`7carros-claude-code` em `MCP_PILOT_CLIENT_IDS` ativa o piloto exclusivo desse
+cliente. Ele exige exatamente uma locadora em `MCP_PILOT_TENANTS` e um funcionário
+em `MCP_PILOT_EMPLOYEE_IDS`. Uma lista inválida, vazia ou com mais de uma entrada
+bloqueia o cliente. A restrição vale para consentimento, emissão, consultas e
+renovação inclusive após registrar a homologação, até retirar o ID da lista.
+O ChatGPT segue a liberação global durante todo o processo.
+
+Antes de publicar a política pela primeira vez, retire somente
+`7carros-claude-code` de `MCP_PILOT_CLIENT_IDS` pelo terminal do servidor:
+o ID já constava na configuração usada no piloto anterior. Preserve os outros
+IDs. Após publicar, confirme o acesso global do ChatGPT por uma conta fora das
+listas e confira o par autorizado de locadora e funcionário. Recoloque o ID
+somente para iniciar a homologação. Nunca transfira `.env.production` por FTP.
+
+Conferir prontidão (`claude_code_pilot: true`, `pilot_mode: false` e
+`ready_to_enable: true`):
 
 ```bash
 /opt/alt/php83/usr/bin/php scripts/mcp-cadastrar-aplicativo.php --env=production --client-id=7carros-claude-code --check --username=tiagocaus
@@ -921,7 +938,23 @@ O cadastro é uma aprovação operacional pelo executor já existente, não uma
 migration. Nenhuma migration é necessária. Instalação local do pacote não autoriza
 por si só uma locadora; o responsável deve entrar no 7Carros e confirmar as
 categorias. Permissões, filiais, suspensão, auditoria, renovação e revogação seguem
-o fluxo existente. Não marcar homologação completa sem as evidências específicas.
+o fluxo existente.
+
+Use o pacote no terminal para comprovar autorização e consulta de frota.
+Aguarde a expiração natural do access token e confirme a renovação com rotação
+do refresh token. Revogue a conexão em Integrações → IA/MCP, confirme que a
+consulta seguinte foi bloqueada e reconecte. Registre as referências da auditoria
+e execute:
+
+```bash
+/opt/alt/php83/usr/bin/php scripts/mcp-cadastrar-aplicativo.php --env=production --client-id=7carros-claude-code --mark-homologated --evidence=REFERENCIA_REAL_DOS_TESTES
+```
+
+Retire o ID de `MCP_PILOT_CLIENT_IDS` para liberar o Claude Code pela política
+global e confira uma consulta em cada aplicativo. Se o teste falhar antes do
+registro, retire o ID para encerrar o piloto. Se a validação global do Claude Code
+falhar após o registro, recoloque o ID com o par autorizado para voltar a restringir
+o cliente.
 
 Validação local: 312 verificações de integração MCP, 69 CIMD/política e 14 CGI/SAPI
 aprovadas. Cobertura inclui os dois callbacks, CSP e redirect HTTP reais,
@@ -937,15 +970,40 @@ o cliente público foi aprovado e seu ID acrescentado ao piloto, preservando as
 demais configurações. O diagnóstico de produção para `tiagocaus` retornou
 `ready_to_enable: true`, com todas as verificações positivas. Não houve migration.
 
-A homologação no aplicativo Claude Code permanece pendente de login na conta e
-consentimento do responsável. A execução isolada local chegou à seleção de login
-da conta Claude; não foi concedido acesso nem realizada consulta externa por esse
-cliente. O pacote e os testes automatizados não substituem essa homologação.
+Em 16/11/2026, a execução isolada local chegou à seleção de login da conta
+Claude. A homologação externa foi concluída em 07/12/2026.
 
 Referências:
 - https://developers.openai.com/plugins/deploy/submission#icons
 - https://code.claude.com/docs/en/plugins-reference#directory-listing-fields
 - https://code.claude.com/docs/en/mcp#use-pre-configured-oauth-credentials
+
+
+## Homologação externa do Claude Code e liberação global — 07/12/2026
+
+O Claude Code 2.1.337 carregou o plugin 7Carros 1.0.0 no terminal. O piloto
+exclusivo limitou o consentimento à locadora e ao funcionário autorizados.
+O ChatGPT permaneceu em modo global.
+
+Evidências da auditoria, com horários do servidor:
+
+| Etapa | Resultado | Referência |
+|---|---|---|
+| Autorização às 09:13:49 | Consentimento no 7Carros concluído | `16e9ad0fcbde4c5f22550909f9000566` |
+| Consulta às 09:14:09 | `listar_veiculos` informou 19 veículos | `9274cebf37419bb8ecc445faef51cb45` |
+| Renovação às 09:25:37 | Após expiração às 09:23:49, o cliente renovou na mesma conexão e o token de renovação anterior foi revogado | `c07b3e244f47ab68811cbf77895e96b2` |
+| Consulta após renovação às 09:26:06 | 19 veículos, sem novo consentimento | `5c87b71d59cda849c98442c066c264ec` |
+| Revogação às 09:27:45 | Conexão revogada pela tela IA/MCP | `bbd8c7a9915655db2105640ef45def4a` |
+| Consulta e renovação às 09:28:05 e 09:28:06 | Ambas bloqueadas, sem entrega de novos dados | `c9937b54a0a55a47703a2eb5e5e3d90d`, `7dbdc2a67ad37e8765cb11f93ff4cd6e` |
+| Reconexão e consulta às 09:29:38 e 09:30:05 | Nova autorização e 19 veículos em nova conexão | `478cd6dea56262cdc9725d943396a54c`, `6670cabb49ce3ea3d0ad62a89cc1aed2` |
+
+A homologação foi registrada pelo script operacional. Foi retirado apenas
+`7carros-claude-code` de `MCP_PILOT_CLIENT_IDS`, com `MCP_PILOT_MODE=false`
+e `MCP_ALL_TENANTS=true`. Em modo global, as duas consultas retornaram 19
+veículos: Claude Code às 09:32:15, referência
+`ee29251d54ecfc7ab1c99ab4972ebbce`, e ChatGPT às 09:32:23, referência
+`1a0120075e2b48128813c27df7de9601`. A validação com uma segunda locadora
+permanece pendente.
 
 
 ## Claude no site claude.ai — conector remoto
@@ -1029,7 +1087,8 @@ autorização, contexto das chamadas e renovação. `MCP_ENABLED=false` interrom
 acesso. O piloto tem prioridade e continua exigindo as listas de locadoras,
 funcionários e aplicativos. Fora dele, `MCP_ALL_TENANTS=true` permite qualquer
 locadora atual ou futura, sem consultar uma lista de chaves. Identidade ativa,
-aplicativo habilitado e homologado em produção, permissões, escopos, filiais,
+aplicativo habilitado e homologado em produção (ou incluído no piloto exclusivo
+do Claude Code), permissões, escopos, filiais,
 consentimento e revogação continuam obrigatórios. Chave vazia não é aceita.
 
 Sem a nova variável ou com valor diferente de `true`, o comportamento restrito

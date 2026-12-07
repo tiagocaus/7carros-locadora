@@ -54,14 +54,15 @@ final class Readiness
             ? !isset($metadata['document'])
             : isset($metadata['document']) && ClientRegistry::fingerprint($document) === ClientRegistry::fingerprint($metadata['document']);
         $pilot = ClientPolicy::pilotMode();
-        $global = !$pilot && Config::allTenants();
-        $checks['politica_cliente'] = $client !== null && ($pilot
-            ? ClientPolicy::employeeIds() !== [] && in_array($clientId, ClientPolicy::items('MCP_PILOT_CLIENT_IDS'), true)
-            : (Config::value('APP_ENV', 'development') !== 'production' || (int) $client['homologated'] === 1));
+        $claudeCodePilot = ClientPolicy::claudeCodePilot($clientId);
+        $restrictedPilot = $pilot || $claudeCodePilot;
+        $global = !$restrictedPilot && Config::allTenants();
+        $checks['politica_cliente'] = $client !== null && ClientPolicy::permitsConfiguredClient($client);
         $allowedTenants = ClientPolicy::items('MCP_PILOT_TENANTS');
         $tenants = $tenant !== null ? [$tenant] : ($global ? [] : $allowedTenants);
         $checks['locadoras_configuradas'] = $global || $allowedTenants !== [];
-        $checks['locadora_diagnostico_permitida'] = $tenants !== [] && ($global
+        $checks['locadora_diagnostico_permitida'] = (!$claudeCodePilot || $checks['politica_cliente'])
+            && $tenants !== [] && ($global
             || ($tenant === null || in_array($tenant, $allowedTenants, true)));
         $resolved = [];
         foreach ($checks['locadora_diagnostico_permitida'] ? $tenants : [] as $index => $chave) {
@@ -70,13 +71,14 @@ final class Readiness
             $id = (int) $employee['id'];
             $resolved[] = ['piloto' => $index + 1, 'employee_id' => $id, 'ativo' => $employee['status'] === 'A',
                 'mcp_conectar' => in_array('mcp.conectar', $store->permissions($chave, $id), true),
-                'incluido_no_piloto' => !$pilot || in_array($id, ClientPolicy::employeeIds(), true)];
+                'incluido_no_piloto' => !$restrictedPilot || in_array($id, ClientPolicy::employeeIds(), true)];
         }
         $checks['funcionario_autorizado'] = count($resolved) === 1 && $resolved[0]['ativo']
             && $resolved[0]['mcp_conectar'] && $resolved[0]['incluido_no_piloto'];
-        $checks['piloto_exclusivo_do_funcionario'] = !$pilot || (count($resolved) === 1 && ClientPolicy::employeeIds() === [$resolved[0]['employee_id']]);
+        $checks['piloto_exclusivo_do_funcionario'] = !$restrictedPilot || (count($resolved) === 1 && ClientPolicy::employeeIds() === [$resolved[0]['employee_id']]);
         return ['ready_to_enable' => !in_array(false, $checks, true), 'mcp_enabled' => Config::enabled(),
-            'pilot_mode' => $pilot, 'all_tenants' => $global, 'client_id' => $clientId, 'checks' => $checks, 'employee' => $resolved,
+            'pilot_mode' => $pilot, 'claude_code_pilot' => $claudeCodePilot, 'all_tenants' => $global,
+            'client_id' => $clientId, 'checks' => $checks, 'employee' => $resolved,
             'negotiated' => $document === null ? null : ClientRegistry::capabilities($document),
             'note' => $global && $tenant === null
                 ? 'Informe --tenant=CHAVE e --username=USUARIO para verificar um usuário na liberação global. Nenhuma locadora foi consultada por usuário.'

@@ -115,6 +115,31 @@ try {
     expectCimd(!ClientPolicy::permitsIdentity($homologated, 'tenant-test-b', 123), 'Global não amplia tenants do piloto.');
     expectCimd(!ClientPolicy::permitsIdentity($homologated, 'tenant-test-a', 124), 'Global não amplia funcionários do piloto.');
     putenv('MCP_PILOT_MODE=false');
+    $claudeId = ClientRegistry::CLAUDE_CODE_CLIENT_ID;
+    $claude = array_replace($pending, ['client_id' => $claudeId]);
+    $claudeWeb = array_replace($pending, ['client_id' => '7carros-claude-web']);
+    putenv('MCP_PILOT_CLIENT_IDS=' . $id . ',' . $claudeId . ',7carros-claude-web');
+    expectCimd(ClientPolicy::permitsIdentity($claude, 'tenant-test-a', 123), 'Claude Code pendente pode usar as listas existentes em modo global.');
+    expectCimd(!ClientPolicy::permitsIdentity($claude, 'tenant-test-b', 123), 'Claude Code em piloto recusa outra locadora.');
+    expectCimd(!ClientPolicy::permitsIdentity($claude, 'tenant-test-a', 124), 'Claude Code em piloto recusa outro funcionário.');
+    expectCimd(ClientPolicy::permitsIdentity($homologated, 'tenant-test-b', 124), 'Piloto do Claude Code não restringe ChatGPT global.');
+    expectCimd(!ClientPolicy::permitsClient($claudeWeb), 'Piloto exclusivo não admite Claude web pendente mesmo listado.');
+    expectCimd(!ClientPolicy::permitsClient(array_replace($claude, ['enabled' => 0])), 'Piloto exclusivo não admite cliente desabilitado.');
+    $claudeHomologated = array_replace($claude, ['homologated' => 1]);
+    foreach (['MCP_PILOT_TENANTS' => ['', 'tenant-test-a,tenant-test-b', 'tenant inválido'],
+        'MCP_PILOT_EMPLOYEE_IDS' => ['', '123,124', '00123']] as $setting => $invalidValues) {
+        $previous = getenv($setting);
+        foreach ($invalidValues as $value) {
+            putenv($setting . '=' . $value);
+            expectCimd(!ClientPolicy::permitsClient($claudeHomologated), 'Configuração inválida bloqueia Claude Code durante piloto.');
+            expectCimd(ClientPolicy::permitsIdentity($homologated, 'tenant-test-b', 124), 'Configuração inválida do piloto não restringe ChatGPT.');
+        }
+        putenv($setting . '=' . $previous);
+    }
+    expectCimd(!ClientPolicy::permitsIdentity($claudeHomologated, 'tenant-test-b', 124), 'Homologar mantém o piloto até retirar o ID.');
+    putenv('MCP_PILOT_CLIENT_IDS=' . $id);
+    expectCimd(!ClientPolicy::permitsClient($claude), 'Retirar o ID encerra piloto do cliente pendente.');
+    expectCimd(ClientPolicy::permitsIdentity($claudeHomologated, 'tenant-test-b', 124), 'Retirar o ID libera cliente homologado pelo modo global.');
     putenv('MCP_ENABLED=false');
     expectCimd(!ClientPolicy::permitsClient($homologated), 'Desligar MCP interrompe todo acesso.');
     putenv('MCP_ENABLED=true');putenv('MCP_PILOT_MODE=invalid');

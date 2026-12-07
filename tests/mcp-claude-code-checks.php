@@ -1,7 +1,7 @@
 <?php
 /** Included with disposable localhost tenants; no actual loopback browser or external client. */
 declare(strict_types=1);
-use App\Services\Mcp\{ClientRegistry, AuthorizationService, Config};
+use App\Services\Mcp\{ClientRegistry, AuthorizationService, Config, Readiness};
 use App\Controllers\Mcp\Gateway;
 use Nyholm\Psr7\ServerRequest;
 
@@ -16,11 +16,37 @@ if ($existingClaude === null) {
         'Cliente Claude preexistente deve coincidir; teste nunca altera seu cadastro.');
 }
 $claudeService = new AuthorizationService($store);
+putenv('APP_ENV=production');
+putenv('MCP_ALL_TENANTS=true');
+putenv('MCP_PILOT_TENANTS=' . $a);
+putenv('MCP_PILOT_EMPLOYEE_IDS=' . $employees[$a]);
+putenv('MCP_PILOT_CLIENT_IDS=' . $claudeId);
+$claudeReady = Readiness::report($store, $claudeId, null, $username);
+checkMcp($claudeReady['ready_to_enable'] && $claudeReady['claude_code_pilot'] && !$claudeReady['all_tenants'],
+    'Diagnóstico identifica piloto exclusivo do Claude Code com modo geral desligado.');
+$claudeOutside = Readiness::report($store, $claudeId, null, $globalUsername, $b);
+checkMcp(!$claudeOutside['ready_to_enable'] && $claudeOutside['employee'] === [],
+    'Diagnóstico do Claude Code não consulta funcionário em locadora fora do piloto.');
+$chatgptReady = Readiness::report($store, $cimdClientId, $cimd, $globalUsername, $b);
+checkMcp($chatgptReady['ready_to_enable'] && $chatgptReady['all_tenants'] && !$chatgptReady['claude_code_pilot'],
+    'Diagnóstico do cliente CIMD mantém liberação global durante o piloto do Claude Code.');
+$chatgptGrant = grantMcp($b, $employees[$b], $cimdClientId, ['frota:read']);
+[$chatgptStatus, $chatgptTokens] = tokenMcp($chatgptGrant);
+checkMcp($chatgptStatus === 200, 'Cliente CIMD recebe token fora das listas durante o piloto do Claude Code.');
+[$chatgptStatus, $chatgptData] = requestMcp('tools/call', ['name' => 'listar_veiculos', 'arguments' => (object) []], $chatgptTokens['access_token']);
+checkMcp($chatgptStatus === 200 && (int) ($chatgptData['result']['structuredContent']['dados'][0]['id'] ?? 0) === $vehicles[$b],
+    'Cliente CIMD continua consultando a locadora fora do piloto do Claude Code.');
 foreach (ClientRegistry::CLAUDE_CODE_REDIRECTS as $callback) {
     $verifierClaude = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
     $claudeQuery = ['client_id' => $claudeId, 'response_type' => 'code', 'redirect_uri' => $callback,
         'scope' => 'frota:read', 'resource' => Config::resource(), 'state' => bin2hex(random_bytes(16)),
         'code_challenge_method' => 'S256', 'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifierClaude, true)), '+/', '-_'), '=')];
+    foreach ([[$a, $otherEmployee], [$b, $employees[$b]]] as [$outsideTenant, $outsideEmployee]) {
+        $blocked = false;
+        try { $claudeService->prepare($outsideTenant, $outsideEmployee, $claudeQuery); }
+        catch (RuntimeException $exception) { $blocked = $exception->getCode() === 403; }
+        checkMcp($blocked, 'Claude Code recusa consentimento fora do par autorizado.');
+    }
     $pendingClaude = $claudeService->prepare($a, $employees[$a], $claudeQuery);
     checkMcp($pendingClaude['redirect_origin'] === substr($callback, 0, -strlen('/callback')),
         'CSP do Claude usa somente origem HTTP local exata validada.');
@@ -52,8 +78,15 @@ foreach (ClientRegistry::CLAUDE_CODE_REDIRECTS as $callback) {
         'arguments' => ['pergunta_usuario' => 'Quantos veículos tenho?']], $tokensClaude['access_token']);
     checkMcp($statusClaude === 200 && count($dataClaude['result']['structuredContent']['dados'] ?? []) === 1,
         'Consulta Claude respeita tenant e escopo no transporte existente.');
-    [$statusClaude, $nextClaude] = tokenMcp(['grant_type' => 'refresh_token', 'refresh_token' => $tokensClaude['refresh_token'],
-        'client_id' => $claudeId, 'resource' => Config::resource()]);
+    $claudeRefresh = ['grant_type' => 'refresh_token', 'refresh_token' => $tokensClaude['refresh_token'],
+        'client_id' => $claudeId, 'resource' => Config::resource()];
+    putenv('MCP_PILOT_EMPLOYEE_IDS=' . $otherEmployee);
+    [$statusClaude] = requestMcp('tools/list', [], $tokensClaude['access_token']);
+    checkMcp($statusClaude === 401, 'Alterar o par autorizado bloqueia access token existente do Claude Code.');
+    [$statusClaude] = tokenMcp($claudeRefresh);
+    checkMcp(in_array($statusClaude, [401, 403], true), 'Alterar o par autorizado bloqueia renovação do Claude Code.');
+    putenv('MCP_PILOT_EMPLOYEE_IDS=' . $employees[$a]);
+    [$statusClaude, $nextClaude] = tokenMcp($claudeRefresh);
     checkMcp($statusClaude === 200 && $nextClaude['refresh_token'] !== $tokensClaude['refresh_token'], 'Refresh Claude rotaciona.');
     $revokeClaude = (new ServerRequest('POST', Config::issuer() . '/oauth/mcp/revoke',
         ['Content-Type' => 'application/x-www-form-urlencoded']))->withParsedBody(['client_id' => $claudeId, 'token' => $nextClaude['refresh_token']]);
@@ -61,3 +94,8 @@ foreach (ClientRegistry::CLAUDE_CODE_REDIRECTS as $callback) {
     [$statusClaude] = requestMcp('tools/list', [], $nextClaude['access_token']);
     checkMcp($statusClaude === 401, 'Revogação Claude invalida o acesso da conexão.');
 }
+putenv('APP_ENV=development');
+putenv('MCP_ALL_TENANTS=false');
+putenv('MCP_PILOT_TENANTS=' . $a . ',' . $b);
+putenv('MCP_PILOT_EMPLOYEE_IDS=');
+putenv('MCP_PILOT_CLIENT_IDS=');

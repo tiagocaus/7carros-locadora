@@ -1,27 +1,30 @@
 # Plugin privado 7Carros — 1.0.2
 
-Fontes do pacote Agent Plugins para o piloto privado no ChatGPT. O ZIP contém
+Fontes do pacote Agent Plugins para instalação privada no ChatGPT. O ZIP contém
 `plugin.json` e `mcp.json` na raiz e `assets/logo.png`. Não contém credenciais, tokens,
 configurações de ambiente ou arquivos do servidor PHP.
 
 ## Instalação
 
-1. No ChatGPT, abrir **Plugins → Adicionar → Enviar arquivo compactado do plugin**.
-   Esse caminho foi conferido na interface da conta em 16/11/2026.
-2. Selecionar `7carros-chatgpt-1.0.2.zip` desta pasta. Usar o upload do pacote para
-   importar os metadados; o formulário de adicionar servidor por URL não contém
-   todos esses campos.
+1. No 7Carros, abrir **Integrações → IA/MCP → Downloads** e baixar
+   `7carros-chatgpt-1.0.2.zip`.
+2. Em uma conta do ChatGPT com importação privada disponível, abrir **Plugins →
+   Adicionar → Enviar arquivo compactado do plugin** e selecionar o ZIP para
+   importar os metadados. Esse caminho foi conferido em 16/11/2026.
 3. Conferir nome **7Carros**, site **https://7carros.com** e desenvolvedor informado
    como **7Carros**. A apresentação da autoria pode depender da identidade da conta;
    para uma publicação pública, a OpenAI usa a identidade verificada selecionada.
-4. Instalar/conectar o plugin, entrar no 7Carros e revisar o consentimento.
-   O piloto existente continua restrito ao usuário, tenant e cliente permitidos.
-5. Testar uma consulta e confirmar depois renovação e revogação. O upload e a
-   instalação real deste pacote ainda precisam ser validados pelo usuário.
+4. Conectar o plugin, entrar no 7Carros e autorizar as categorias desejadas. O
+   administrador da locadora deve atribuir ao funcionário ativo a permissão
+   `mcp.conectar` e as permissões dos módulos que ele pode consultar.
+5. Testar uma consulta. Por exemplo, com a categoria Frota autorizada, perguntar
+   “Consulte o 7Carros: quantos veículos tenho no total?”.
 
 Se o nome já existir, procurar o plugin em **Pessoal → Criados por você** e usar
 **Mais ações → Enviar nova versão**, em vez de criar um cadastro duplicado.
-O pacote não deve ser submetido ou publicado no diretório público nesta etapa.
+O ChatGPT está homologado e liberado em produção para as locadoras que
+autorizarem seus usuários. A homologação usou uma conexão existente. A
+instalação do ZIP privado do zero em outra locadora ainda precisa ser validada.
 
 ## Metadados e OAuth
 

@@ -33,17 +33,41 @@ final class ClientPolicy
 
     public static function permitsClient(array $client): bool
     {
-        if (!Config::enabled() || (int) ($client['enabled'] ?? 0) !== 1) return false;
+        return Config::enabled() && self::permitsConfiguredClient($client);
+    }
+
+    public static function claudeCodePilot(string $clientId): bool
+    {
+        return $clientId === ClientRegistry::CLAUDE_CODE_CLIENT_ID
+            && Config::value('APP_ENV', 'development') === 'production'
+            && !self::pilotMode()
+            && Config::allTenants()
+            && in_array($clientId, self::items('MCP_PILOT_CLIENT_IDS'), true);
+    }
+
+    // Readiness also checks the configured policy before MCP is switched on.
+    public static function permitsConfiguredClient(array $client): bool
+    {
+        if ((int) ($client['enabled'] ?? 0) !== 1) return false;
+        $clientId = $client['client_id'];
         if (self::pilotMode()) {
             return self::employeeIds() !== [] && self::items('MCP_PILOT_TENANTS') !== []
-                && in_array($client['client_id'], self::items('MCP_PILOT_CLIENT_IDS'), true);
+                && in_array($clientId, self::items('MCP_PILOT_CLIENT_IDS'), true);
+        }
+        if (self::claudeCodePilot($clientId)) {
+            $tenants = self::items('MCP_PILOT_TENANTS');
+            return count(self::employeeIds()) === 1 && count($tenants) === 1
+                && strlen($tenants[0]) <= 45 && !preg_match('/[\x00-\x20\x7f]/', $tenants[0]);
         }
         return Config::value('APP_ENV', 'development') !== 'production' || (int) ($client['homologated'] ?? 0) === 1;
     }
 
     public static function permitsIdentity(array $client, string $chave, int $employeeId): bool
     {
-        return self::permitsClient($client) && Config::enabled($chave)
-            && (!self::pilotMode() || in_array($employeeId, self::employeeIds(), true));
+        if (!self::permitsClient($client) || !Config::enabled($chave)) return false;
+        if (self::claudeCodePilot($client['client_id'])) {
+            return self::items('MCP_PILOT_TENANTS') === [$chave] && self::employeeIds() === [$employeeId];
+        }
+        return !self::pilotMode() || in_array($employeeId, self::employeeIds(), true);
     }
 }

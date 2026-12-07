@@ -518,5 +518,20 @@ Sem nova autorização OAuth, migrations, Composer, mudanças de schema ou permi
   descritas em `docs/mcp.md`, e restaurar modo global com diagnóstico aprovado.
 - [ ] Validar uma segunda locadora com seu próprio usuário autorizado.
 
-Nenhuma mudança adicional de runtime, migration, permissões ou chaves. Os clientes
-Claude mantêm a homologação externa de renovação/revogação pendente.
+Nenhuma mudança adicional de runtime, migration, permissões ou chaves nessa
+ativação.
+
+### Homologação Claude Code e modo global ativos — 07/12/2026
+
+- [x] Validar autorização, consulta, renovação após expiração, revogação,
+  bloqueio e reconexão no Claude Code 2.1.337 com o plugin 7Carros 1.0.0.
+- [x] Registrar a homologação com as referências reais de auditoria e retirar
+  apenas o ID do Claude Code da lista do piloto exclusivo.
+- [x] Confirmar consultas em modo global pelo Claude Code e pelo ChatGPT.
+- [ ] Validar a instalação em uma segunda locadora com seu próprio funcionário
+  autorizado, incluindo a importação do ZIP privado no ChatGPT.
+- [ ] Concluir renovação e revogação externas do conector Claude web.
+
+O [registro de homologação no guia MCP](docs/mcp.md#homologação-externa-do-claude-code-e-liberação-global--07122026)
+detalha os horários e as referências. Os registros anteriores descrevem o estado
+da integração na data de cada etapa.
