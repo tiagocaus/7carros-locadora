@@ -245,6 +245,7 @@ return [
     'print' => [
         'title' => 'Visualizar impressão',
         'loading' => 'Gerando PDF...',
+        'open_pdf' => 'Abrir PDF',
     ],
     'spotlight' => [
         'placeholder' => 'Buscar clientes, veículos, locações...',

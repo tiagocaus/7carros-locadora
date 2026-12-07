@@ -285,15 +285,12 @@ document.addEventListener('DOMContentLoaded', function() {
             url += '&id_checklist_digital=' + checklistSelecionado.id;
         }
 
-        // Abrir PDF no modal fullscreen
         window.parent.postMessage({
             action: 'openPrintModal',
             url: url,
-            title: i18n.recordLabel + ' ' + codigo
-        }, '*');
-
-        // Fechar offcanvas
-        window.parent.postMessage({ action: 'closeOffcanvas' }, '*');
+            title: i18n.recordLabel + ' ' + codigo,
+            fromPrintPanel: true
+        }, window.location.origin);
     });
 
     // Enviar por mensageria

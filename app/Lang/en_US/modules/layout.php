@@ -19,6 +19,7 @@ $map = [
     'Salvar' => 'Save',
     'Atualizar' => 'Update',
     'Imprimir' => 'Print',
+    'Abrir PDF' => 'Open PDF',
     'Regularizar' => 'Regularize',
     'Resetar' => 'Reset',
     'Recarregar página' => 'Reload page',

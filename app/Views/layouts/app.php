@@ -1220,12 +1220,17 @@
                     <p><?= t('modules.layout.print.loading') ?></p>
                 </div>
                 <iframe id="printModalIframe" class="print-modal-iframe"></iframe>
+                <div id="printModalStandalone" class="h-full items-center justify-center" style="display: none;">
+                    <a id="printModalPdfLink" class="btn-blue py-2 px-4 rounded-md text-sm font-medium" target="_blank" rel="noopener">
+                        <?= t('modules.layout.print.open_pdf') ?>
+                    </a>
+                </div>
             </div>
             <div class="print-modal-footer">
                 <button type="button" class="btn-secondary py-2 px-4 rounded-md text-sm font-medium" onclick="closePrintModal()">
                     <?= t('modules.layout.buttons.close') ?>
                 </button>
-                <button type="button" class="btn-blue py-2 px-4 rounded-md text-sm font-medium" onclick="executePrint()">
+                <button type="button" id="printModalPrintButton" class="btn-blue py-2 px-4 rounded-md text-sm font-medium" onclick="executePrint()">
                     <i class="fas fa-print mr-2"></i><?= t('modules.layout.buttons.print') ?>
                 </button>
             </div>
@@ -2642,8 +2647,24 @@
                 // Fechar modal de documento
                 fecharModalDocumento();
             } else if (event.data && event.data.action === 'openPrintModal') {
-                // Abrir modal de impressão fullscreen
-                openPrintModal(event.data.url, event.data.title);
+                const fromPrintPanel = event.data.fromPrintPanel === true;
+                let url = event.data.url;
+
+                if (fromPrintPanel) {
+                    if (event.origin !== window.location.origin) return;
+
+                    try {
+                        const pdfUrl = new URL(url, window.location.href);
+                        if (pdfUrl.origin !== window.location.origin || pdfUrl.protocol !== window.location.protocol) return;
+                        url = pdfUrl.href;
+                    } catch {
+                        return;
+                    }
+
+                    window.closeOffcanvas?.();
+                }
+
+                openPrintModal(url, event.data.title, fromPrintPanel);
             } else if (event.data && event.data.action === 'openAssinaturaModal') {
                 // Abrir modal de assinatura
                 openAssinaturaModal(event.data, event.source);
@@ -3414,26 +3435,40 @@
         });
 
         // ===== MODAL DE IMPRESSÃO FULLSCREEN =====
-        window.openPrintModal = function(url, title = layoutT('print.title')) {
+        window.openPrintModal = function(url, title = layoutT('print.title'), fromPrintPanel = false) {
             const modal = document.getElementById('printModal');
             const iframe = document.getElementById('printModalIframe');
             const titleEl = document.getElementById('printModalTitle');
             const loading = document.getElementById('printModalLoading');
+            const standalone = document.getElementById('printModalStandalone');
+            const pdfLink = document.getElementById('printModalPdfLink');
+            const printButton = document.getElementById('printModalPrintButton');
 
             if (!modal || !iframe) return;
 
+            const openStandalone = fromPrintPanel && window.matchMedia(
+                '(max-width: 768px), (hover: none) and (pointer: coarse)'
+            ).matches;
+
             titleEl.textContent = title;
-
-            // Mostrar loading enquanto PDF gera
-            if (loading) loading.style.display = 'flex';
             iframe.style.display = 'none';
+            loading.style.display = openStandalone ? 'none' : 'flex';
+            standalone.style.display = openStandalone ? 'flex' : 'none';
+            printButton.style.display = openStandalone ? 'none' : '';
 
-            iframe.onload = function() {
-                if (loading) loading.style.display = 'none';
-                iframe.style.display = 'block';
-            };
+            if (openStandalone) {
+                iframe.onload = null;
+                iframe.removeAttribute('src');
+                pdfLink.href = url;
+            } else {
+                pdfLink.removeAttribute('href');
+                iframe.onload = function() {
+                    loading.style.display = 'none';
+                    iframe.style.display = 'block';
+                };
+                iframe.src = url;
+            }
 
-            iframe.src = url;
             modal.classList.add('open');
             document.body.classList.add('modal-open');
         };
@@ -3446,7 +3481,9 @@
 
             modal.classList.remove('open');
             document.body.classList.remove('modal-open');
-            iframe.src = '';
+            iframe.onload = null;
+            iframe.removeAttribute('src');
+            document.getElementById('printModalPdfLink').removeAttribute('href');
         };
 
         window.executePrint = function() {
