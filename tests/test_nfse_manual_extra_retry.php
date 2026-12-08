@@ -41,6 +41,7 @@ $method = new ReflectionMethod(NFSeService::class, 'permiteTentativaExtraManual'
 $method->setAccessible(true);
 $recuperacaoEndereco = new ReflectionMethod(NFSeService::class, 'permiteRecuperacaoEnderecoXsd');
 $recuperacaoEndereco->setAccessible(true);
+$recuperacaoHorario = new ReflectionMethod(NFSeService::class, 'permiteRecuperacaoHorario');
 
 $base = [
     'id' => 456,
@@ -48,6 +49,38 @@ $base = [
     'id_financeiro' => 123,
     'motivo_rejeicao' => "Falha no esquema XML do DF-e. List of possible elements expected: 'cLocalidadeIncid'. Código: E1235",
 ];
+
+$rejeicaoHorario = $base;
+$rejeicaoHorario['tipo_emissao'] = 'nacional';
+$rejeicaoHorario['status'] = 'rejeitada';
+$rejeicaoHorario['tentativas_envio'] = NFSeConfig::MAX_ENVIOS + NFSeConfig::MAX_ENVIOS_EXTRAS_MANUAIS;
+$rejeicaoHorario['motivo_rejeicao'] = 'A data de emissão da DPS não pode ser posterior à data do seu processamento.';
+$erroHorario = ['id' => 13, 'tipo_evento' => 'erro', 'codigo_retorno' => 'E0008'];
+$extraHorario = ['id' => 12, 'tipo_evento' => 'reenvio_manual', 'codigo_retorno' => 'LIMITE_TECNICO'];
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([$extraHorario, $erroHorario]));
+assertBoolSame(true, $recuperacaoHorario->invoke($service, $rejeicaoHorario), 'E0008 legado após a tentativa extra permite recuperação do horário.');
+foreach ([
+    ['tipo_emissao' => 'betha'], ['status' => 'autorizada'], ['codigo_rejeicao' => 'E0008'],
+    ['id_financeiro' => null], ['chave_acesso' => '123'], ['protocolo' => '123'],
+    ['tentativas_envio' => NFSeConfig::MAX_ENVIOS],
+] as $campos) {
+    assertBoolSame(false, $recuperacaoHorario->invoke($service, array_replace($rejeicaoHorario, $campos)), 'A recuperação tem de respeitar o estado e o histórico da nota.');
+}
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([$erroHorario]));
+assertBoolSame(false, $recuperacaoHorario->invoke($service, $rejeicaoHorario), 'A recuperação exige que a tentativa técnica já tenha sido utilizada.');
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([$extraHorario, $erroHorario, [
+    'id' => 14, 'tipo_evento' => 'erro_configuracao', 'codigo_retorno' => 'E0160',
+]]));
+assertBoolSame(false, $recuperacaoHorario->invoke($service, $rejeicaoHorario), 'O erro E0008 tem de ser a última rejeição.');
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra([$extraHorario, $erroHorario, [
+    'id' => 14, 'tipo_evento' => 'reenvio_manual', 'codigo_retorno' => NFSeEvento::CODIGO_CORRECAO_HORARIO_DPS,
+]]));
+assertBoolSame(false, $recuperacaoHorario->invoke($service, $rejeicaoHorario), 'A recuperação do horário só pode ser usada uma vez.');
+assertBoolSame(true, NFSeErros::mapearErroRetorno('E0008', '', true) === 'E0008', 'O emissor Nacional preserva o código E0008.');
+assertBoolSame(true, NFSeErros::mapearErroRetorno('E0008') === 'XML_INVALIDO', 'Os demais emissores mantêm a classificação existente.');
+assertBoolSame(false, NFSeErros::isRecuperavel('E0008'), 'O cron mantém a política de reenvio anterior.');
+$eventoProperty->setValue($service, new FakeNFSeEventoTentativaExtra());
+assertBoolSame(true, $method->invoke($service, array_replace($rejeicaoHorario, ['codigo_rejeicao' => 'E0008'])), 'Um novo E0008 é elegível para a tentativa técnica manual regular.');
 
 assertBoolSame(true, $method->invoke($service, $base), 'Erro Betha cLocalidadeIncid deve liberar tentativa extra manual.');
 

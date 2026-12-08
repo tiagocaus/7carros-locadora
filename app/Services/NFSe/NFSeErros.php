@@ -183,6 +183,11 @@ class NFSeErros
         // ==========================================
         // XML
         // ==========================================
+        'E0008' => [
+            'mensagem' => 'A SEFIN rejeitou o horário de emissão da DPS. Use Reenviar para gerar um novo horário de emissão.',
+            'instrucao' => 'Use a ação Reenviar na nota rejeitada.',
+            'categoria' => 'xml',
+        ],
         'XML_INVALIDO' => [
             'mensagem' => 'Erro na geração do documento fiscal.',
             'instrucao' => 'Contate o suporte técnico.',
@@ -517,9 +522,12 @@ class NFSeErros
         return 'ERRO_DESCONHECIDO';
     }
 
-    public static function mapearErroRetorno(string $codigoSEFIN, string $mensagem = ''): string
+    public static function mapearErroRetorno(string $codigoSEFIN, string $mensagem = '', bool $emissorNacional = false): string
     {
         $codigoSEFIN = trim($codigoSEFIN);
+        if ($codigoSEFIN === 'E0008') {
+            return $emissorNacional ? 'E0008' : 'XML_INVALIDO';
+        }
         if ($codigoSEFIN === 'E0160') {
             return $codigoSEFIN;
         }

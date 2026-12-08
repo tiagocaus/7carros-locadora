@@ -608,7 +608,7 @@ class NFSe extends Model
             'motivo_rejeicao' => null,
             'codigo_rejeicao' => null,
         ];
-        foreach (['data_competencia', 'contexto_fiscal'] as $campo) {
+        foreach (['data_competencia', 'contexto_fiscal', 'tentativas_envio'] as $campo) {
             if (array_key_exists($campo, $dados)) {
                 $atualizacao[$campo] = $dados[$campo];
             }

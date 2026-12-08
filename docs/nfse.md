@@ -261,6 +261,7 @@ Regras de XML:
 
 - Namespace: `http://www.sped.fazenda.gov.br/nfse`
 - Root: `<DPS versao="1.01">`
+- A emissão e o reenvio com XML regenerado usam `dhEmi` com margem de 60 segundos no horário de Brasília para evitar E0008. Entre 00:00 e 00:01, aguardar sem mudar a competência, reservar número ou consumir tentativa.
 - `<infDPS>` deve conter apenas `Id`; nao repetir `versao` nesse elemento.
 - Elemento assinado: `infDPS`
 - Atributo de ID: `Id`
@@ -481,6 +482,7 @@ Para NFS-e rejeitada:
 - Reenvio manual pode liberar exatamente uma tentativa extra somente para `XML_INVALIDO` com financeiro vinculado e causa tecnica conhecida ja corrigida no gerador XML/data fiscal, incluindo erros Betha de schema por `cLocalidadeIncid`.
 - A tentativa extra deve registrar `reenvio_manual` com codigo `LIMITE_TECNICO` antes do envio externo. A existencia desse evento bloqueia novas excecoes, inclusive quando o provedor rejeitar a tentativa adicional.
 - DPS historicas que consumiram essa tentativa antes da correcao do endereco podem receber uma unica recuperacao adicional, registrada como `reenvio_manual/CORRECAO_ENDERECO_XSD`, somente quando o historico comprovar `E1235` em `end`/`xBairro`, houver financeiro vinculado, nao houver chave ou protocolo e o endereco atual passar pela validacao local. Essa excecao nao se aplica a outros erros.
+- No Nacional, E0008 é preservado como código de rejeição e permite a tentativa técnica manual regular quando elegível. Notas rejeitadas com código legado `XML_INVALIDO` e último evento de erro `E0008` que já usaram a tentativa técnica podem receber uma única recuperação manual, com vínculo financeiro, sem chave de acesso ou protocolo. A atualização da tentativa e o evento `reenvio_manual/CORRECAO_HORARIO_DPS` são gravados na mesma transação sob bloqueio da nota do tenant.
 - Reenvio automatico por CRON continua limitado a `tentativas_envio < 5` e nunca utiliza a tentativa extra manual.
 - A rejeição fiscal `E0160` orienta a consulta do enquadramento do CNPJ na competência e não permite reenvio automático nem exceção técnica manual. Para registros legados classificados como `XML_INVALIDO`, identificar `E0160` pelo último evento de erro antes de permitir uma exceção manual.
 - Se houver `id_financeiro`, regenerar XML com os dados atuais antes de reenviar.

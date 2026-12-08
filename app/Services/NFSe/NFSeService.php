@@ -34,6 +34,7 @@ use App\Services\NFSe\ISSNet\NFSeAPIISSNet;
 class NFSeService
 {
     private const FISCAL_TIMEZONE = 'America/Sao_Paulo';
+    private const MARGEM_EMISSAO_NACIONAL_SEGUNDOS = 60;
     private const IBSCBS_OBRIGATORIO_GERAL = '2026-08-03';
     private const IBSCBS_OBRIGATORIO_SIMPLES = '2027-01-01';
     private const MOEDAS_BACEN = [
@@ -417,11 +418,16 @@ class NFSeService
         $tentativaExtraManual = $limiteRegularAtingido
             && $permitirTentativaExtraManual
             && $this->permiteTentativaExtraManual($nfse);
-        $recuperacaoEnderecoXsd = $limiteRegularAtingido
+        $recuperacaoHorario = $limiteRegularAtingido
             && !$tentativaExtraManual
             && $permitirTentativaExtraManual
+            && $this->permiteRecuperacaoHorario($nfse);
+        $recuperacaoEnderecoXsd = $limiteRegularAtingido
+            && !$tentativaExtraManual
+            && !$recuperacaoHorario
+            && $permitirTentativaExtraManual
             && $this->permiteRecuperacaoEnderecoXsd($nfse);
-        if ($limiteRegularAtingido && !$tentativaExtraManual && !$recuperacaoEnderecoXsd) {
+        if ($limiteRegularAtingido && !$tentativaExtraManual && !$recuperacaoEnderecoXsd && !$recuperacaoHorario) {
             return $this->erro(
                 'Limite regular de envios atingido (' . NFSeConfig::MAX_ENVIOS
                 . '). Uma tentativa adicional só é permitida para erro técnico elegível e ainda não utilizado.',
@@ -497,15 +503,34 @@ class NFSeService
                 if ($recuperacaoEnderecoXsd && !$this->reservarRecuperacaoEnderecoXsd($nfse)) {
                     return $this->erro('A recuperação técnica do endereço desta NFS-e já foi utilizada.', 'ERRO_DESCONHECIDO');
                 }
-                $this->nfseModel->incrementarTentativas($idNFSe);
-                $this->nfseModel->atualizarParaReenvio($idNFSe, [
+                $dadosReenvio = [
                     'numero' => $preparado['numero'],
                     'serie' => $dados['serie'] ?? null,
                     'xml_envio' => $xml,
                     'data_competencia' => $competencia,
                     'contexto_fiscal' => json_encode(NFSeContextoFiscal::snapshot($config), JSON_THROW_ON_ERROR),
                     'tomador_endereco' => json_encode($dados['tomador']['endereco'], JSON_UNESCAPED_UNICODE),
-                ]);
+                ];
+                if ($recuperacaoHorario) {
+                    $reservada = $this->eventoModel->reservarRecuperacaoHorario(
+                        $idNFSe,
+                        $chave,
+                        function (array $notaBloqueada) use ($idNFSe, $dadosReenvio): bool {
+                            if (!$this->permiteRecuperacaoHorario($notaBloqueada)) {
+                                return false;
+                            }
+
+                            $dadosReenvio['tentativas_envio'] = (int) $notaBloqueada['tentativas_envio'] + 1;
+                            return $this->nfseModel->atualizarParaReenvio($idNFSe, $dadosReenvio) === 1;
+                        }
+                    );
+                    if (!$reservada) {
+                        return $this->erro('A recuperação do horário da DPS não está mais disponível para esta nota.', 'ERRO_DESCONHECIDO');
+                    }
+                } else {
+                    $this->nfseModel->incrementarTentativas($idNFSe);
+                    $this->nfseModel->atualizarParaReenvio($idNFSe, $dadosReenvio);
+                }
                 if ($numeroAnterior > 0 && $numeroAnterior !== (int) $preparado['numero']) {
                     $this->eventoModel->registrar(
                         $idNFSe,
@@ -560,7 +585,8 @@ class NFSeService
         }
 
         $motivoAtual = trim((string) ($nfse['codigo_rejeicao'] ?? '') . ' ' . (string) ($nfse['motivo_rejeicao'] ?? ''));
-        $erroTecnicoEncontrado = $this->mensagemPermiteReenvioTecnico($motivoAtual);
+        $erroTecnicoEncontrado = $this->mensagemPermiteReenvioTecnico($motivoAtual)
+            || (($nfse['tipo_emissao'] ?? '') === 'nacional' && ($nfse['codigo_rejeicao'] ?? '') === 'E0008');
         $extrasManuaisUtilizados = 0;
 
         foreach ($eventos as $evento) {
@@ -591,7 +617,7 @@ class NFSeService
     private function permiteRecuperacaoEnderecoXsd(array $nfse): bool
     {
         if (empty($nfse['id_financeiro'])
-            || ($nfse['codigo_rejeicao'] ?? '') === 'E0160'
+            || in_array($nfse['codigo_rejeicao'] ?? '', ['E0160', 'E0008'], true)
             || !empty($nfse['chave_acesso'])
             || !empty($nfse['protocolo'])
             || (int) ($nfse['tentativas_envio'] ?? 0) < NFSeConfig::MAX_ENVIOS + NFSeConfig::MAX_ENVIOS_EXTRAS_MANUAIS) {
@@ -599,7 +625,10 @@ class NFSeService
         }
 
         $eventos = $this->eventoModel->listarPorNfse((int) ($nfse['id'] ?? 0));
-        if ($this->rejeicaoLegadaSimplesNacional($nfse, $eventos)) {
+        if ($this->rejeicaoLegadaSimplesNacional($nfse, $eventos)
+            || (($nfse['tipo_emissao'] ?? '') === 'nacional'
+                && ($nfse['codigo_rejeicao'] ?? '') === 'XML_INVALIDO'
+                && $this->codigoUltimoErro($eventos) === 'E0008')) {
             return false;
         }
 
@@ -638,6 +667,39 @@ class NFSeService
         );
     }
 
+    private function permiteRecuperacaoHorario(array $nfse): bool
+    {
+        if (($nfse['status'] ?? '') !== 'rejeitada'
+            || ($nfse['tipo_emissao'] ?? '') !== 'nacional'
+            || ($nfse['codigo_rejeicao'] ?? '') !== 'XML_INVALIDO'
+            || empty($nfse['id_financeiro'])
+            || !empty($nfse['chave_acesso'])
+            || !empty($nfse['protocolo'])
+            || (int) ($nfse['tentativas_envio'] ?? 0) < NFSeConfig::MAX_ENVIOS + NFSeConfig::MAX_ENVIOS_EXTRAS_MANUAIS) {
+            return false;
+        }
+
+        $eventos = $this->eventoModel->listarPorNfse((int) $nfse['id']);
+        if ($this->codigoUltimoErro($eventos) !== 'E0008') {
+            return false;
+        }
+
+        $tentativaExtraUtilizada = false;
+        foreach ($eventos as $evento) {
+            if (($evento['tipo_evento'] ?? '') !== 'reenvio_manual') {
+                continue;
+            }
+            if (($evento['codigo_retorno'] ?? '') === NFSeEvento::CODIGO_CORRECAO_HORARIO_DPS) {
+                return false;
+            }
+            if (($evento['codigo_retorno'] ?? '') === 'LIMITE_TECNICO') {
+                $tentativaExtraUtilizada = true;
+            }
+        }
+
+        return $tentativaExtraUtilizada;
+    }
+
     private function mensagemIndicaErroEnderecoXsd(string $mensagem): bool
     {
         $mensagem = mb_strtolower($mensagem, 'UTF-8');
@@ -652,10 +714,12 @@ class NFSeService
 
     private function rejeicaoLegadaSimplesNacional(array $nfse, array $eventos): bool
     {
-        if (($nfse['codigo_rejeicao'] ?? '') !== 'XML_INVALIDO') {
-            return false;
-        }
+        return ($nfse['codigo_rejeicao'] ?? '') === 'XML_INVALIDO'
+            && $this->codigoUltimoErro($eventos) === 'E0160';
+    }
 
+    private function codigoUltimoErro(array $eventos): ?string
+    {
         $ultimoErro = null;
         foreach ($eventos as $evento) {
             if (in_array($evento['tipo_evento'] ?? '', ['erro', 'erro_configuracao'], true)
@@ -664,7 +728,7 @@ class NFSeService
             }
         }
 
-        return ($ultimoErro['codigo_retorno'] ?? '') === 'E0160';
+        return $ultimoErro['codigo_retorno'] ?? null;
     }
 
     private function mensagemPermiteReenvioTecnico(string $mensagem): bool
@@ -1107,7 +1171,11 @@ class NFSeService
         // Rejeitada
         $erros = $retorno['erros'] ?? [];
         $primeiroErro = $erros[0] ?? ['codigo' => 'ERRO_DESCONHECIDO', 'mensagem' => 'Erro desconhecido'];
-        $codigoInterno = NFSeErros::mapearErroRetorno($primeiroErro['codigo'], $primeiroErro['mensagem'] ?? '');
+        $codigoInterno = NFSeErros::mapearErroRetorno(
+            $primeiroErro['codigo'],
+            $primeiroErro['mensagem'] ?? '',
+            $xmlParser instanceof NFSeXMLNacional
+        );
         $mensagem = NFSeErros::getMensagem($codigoInterno);
 
         $this->nfseModel->atualizarStatus($idNFSe, 'rejeitada', $primeiroErro['mensagem'] ?: $mensagem, $codigoInterno);
@@ -1657,6 +1725,17 @@ class NFSeService
         return new \DateTimeImmutable('now', new \DateTimeZone(self::FISCAL_TIMEZONE));
     }
 
+    private function horarioEmissaoNacional(\DateTimeImmutable $agora): ?string
+    {
+        $agora = $agora->setTimezone(new \DateTimeZone(self::FISCAL_TIMEZONE));
+        $emissao = $agora->modify('-' . self::MARGEM_EMISSAO_NACIONAL_SEGUNDOS . ' seconds');
+        if ($emissao < $agora->setTime(0, 0)) {
+            return null;
+        }
+
+        return $emissao->format('Y-m-d\TH:i:sP');
+    }
+
     private function formatarDataBanco(?string $data): string
     {
         try {
@@ -1876,6 +1955,17 @@ class NFSeService
 
         $idMatrizFilial = (int) $config['id_matriz_filial'];
         $dados['tipo_emissao'] = $tipoEmissao;
+        if ($tipoEmissao === 'nacional') {
+            $horarioEmissao = $this->horarioEmissaoNacional($this->agoraFiscal());
+            if ($horarioEmissao === null) {
+                return [
+                    'sucesso' => false,
+                    'mensagem' => 'Aguarde até 00:01, no horário de Brasília, e tente emitir a NFS-e novamente.',
+                    'codigo' => 'EMISSAO_AGUARDAR_HORARIO',
+                ];
+            }
+            $dados['data_emissao'] = $horarioEmissao;
+        }
         $this->normalizarEnderecoTomador($dados);
 
         try {

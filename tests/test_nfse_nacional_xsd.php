@@ -5,6 +5,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 use App\Services\NFSe\Nacional\NFSeXMLNacional;
 use App\Services\NFSe\Nacional\NFSeXSDNacional;
 use App\Services\NFSe\NFSeAssinatura;
+use App\Services\NFSe\NFSeService;
 
 function assertNacionalXSD(bool $condicao, string $mensagem): void
 {
@@ -34,6 +35,16 @@ $dados = [
 ];
 $gerador = new NFSeXMLNacional();
 $validador = new NFSeXSDNacional();
+$service = (new ReflectionClass(NFSeService::class))->newInstanceWithoutConstructor();
+$horario = new ReflectionMethod(NFSeService::class, 'horarioEmissaoNacional');
+assertNacionalXSD($horario->invoke($service, new DateTimeImmutable('2026-12-08T03:00:59Z')) === null, 'A margem não pode antecipar a data fiscal.');
+assertNacionalXSD($horario->invoke($service, new DateTimeImmutable('2026-12-08T03:01:00Z')) === '2026-12-08T00:00:00-03:00', 'O envio pode ser preparado a partir de 00:01 fiscal.');
+$dadosComMargem = $dados;
+$dadosComMargem['data_emissao'] = $horario->invoke($service, new DateTimeImmutable('2026-12-08T14:18:21Z'));
+$xmlComMargem = $gerador->gerarXML($dadosComMargem);
+assertNacionalXSD(str_contains($xmlComMargem, '<dhEmi>2026-12-08T11:17:21-03:00</dhEmi>'), 'A DPS Nacional usa 60 segundos de margem no horário de Brasília.');
+assertNacionalXSD(str_contains($xmlComMargem, '<dCompet>2026-11-01</dCompet>'), 'A margem mantém a competência original.');
+$validador->validarDPS($xmlComMargem);
 
 foreach (['0', '1', '00001', '99999'] as $serie) {
     $dados['serie'] = $serie;

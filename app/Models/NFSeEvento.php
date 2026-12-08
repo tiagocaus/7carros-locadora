@@ -15,6 +15,7 @@ class NFSeEvento extends Model
     private const TIPO_REENVIO_MANUAL = 'reenvio_manual';
     private const CODIGO_LIMITE_TECNICO = 'LIMITE_TECNICO';
     private const CODIGO_CORRECAO_ENDERECO_XSD = 'CORRECAO_ENDERECO_XSD';
+    public const CODIGO_CORRECAO_HORARIO_DPS = 'CORRECAO_HORARIO_DPS';
 
     /**
      * Registra um evento para uma NFS-e
@@ -79,12 +80,28 @@ class NFSeEvento extends Model
         );
     }
 
+    /**
+     * Revalida e prepara o envio da DPS enquanto a nota do tenant está bloqueada.
+     */
+    public function reservarRecuperacaoHorario(int $idNfse, string $chave, callable $prepararEnvio): bool
+    {
+        return $this->reservarExcecaoManual(
+            $idNfse,
+            $chave,
+            self::CODIGO_CORRECAO_HORARIO_DPS,
+            1,
+            'Recuperação única após correção do horário de emissão da DPS rejeitada com E0008.',
+            $prepararEnvio
+        );
+    }
+
     private function reservarExcecaoManual(
         int $idNfse,
         string $chave,
         string $codigoRetorno,
         int $limite,
-        string $mensagem
+        string $mensagem,
+        ?callable $prepararEnvio = null
     ): bool
     {
         $mysqli = $this->getMysqli();
@@ -92,14 +109,15 @@ class NFSeEvento extends Model
 
         try {
             $stmtNfse = $mysqli->prepare(
-                'SELECT id FROM nfse WHERE id = ? AND chave = ? FOR UPDATE'
+                'SELECT id, status, tipo_emissao, codigo_rejeicao, id_financeiro, chave_acesso, protocolo, tentativas_envio'
+                . ' FROM nfse WHERE id = ? AND chave = ? FOR UPDATE'
             );
             $stmtNfse->bind_param('is', $idNfse, $chave);
             $stmtNfse->execute();
-            $nfseExiste = $stmtNfse->get_result()->num_rows === 1;
+            $nota = $stmtNfse->get_result()->fetch_assoc();
             $stmtNfse->close();
 
-            if (!$nfseExiste) {
+            if (!$nota) {
                 $mysqli->rollback();
                 return false;
             }
@@ -114,7 +132,7 @@ class NFSeEvento extends Model
             $total = (int) ($stmtContagem->get_result()->fetch_assoc()['total'] ?? 0);
             $stmtContagem->close();
 
-            if ($total >= $limite) {
+            if ($total >= $limite || ($prepararEnvio !== null && !$prepararEnvio($nota))) {
                 $mysqli->rollback();
                 return false;
             }
