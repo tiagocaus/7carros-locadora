@@ -10,20 +10,54 @@
         <section class="flex flex-col min-w-0" aria-labelledby="mcp-info-title">
             <h3 id="mcp-info-title" class="text-sm font-semibold text-slate-600 mb-2">Informações do MCP</h3>
             <div class="bg-white shadow-md rounded-lg p-4 sm:p-6 h-full">
-                <dl class="space-y-4 text-sm">
-                    <div class="sm:flex sm:gap-4">
-                        <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Nome do MCP:</dt>
-                        <dd class="font-semibold text-slate-700 mt-1 sm:mt-0">7Carros</dd>
-                    </div>
-                    <div class="sm:flex sm:gap-4">
-                        <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">URL do MCP:</dt>
-                        <dd class="font-semibold text-slate-700 break-all min-w-0 mt-1 sm:mt-0"><?= htmlspecialchars($endpoint, ENT_QUOTES, 'UTF-8') ?></dd>
-                    </div>
-                    <div class="sm:flex sm:gap-4">
-                        <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Autenticação:</dt>
-                        <dd class="font-semibold text-slate-700 mt-1 sm:mt-0">OAuth</dd>
-                    </div>
-                </dl>
+                <fieldset class="flex min-w-0 flex-wrap justify-end">
+                    <legend class="sr-only">Aplicativo para conectar ao 7Carros</legend>
+                    <input type="radio" name="mcp-app" id="mcp-app-chatgpt" value="chatgpt" class="peer/chatgpt sr-only" checked>
+                    <input type="radio" name="mcp-app" id="mcp-app-claude" value="claude" class="peer/claude sr-only">
+                    <label for="mcp-app-chatgpt" class="cursor-pointer rounded-l-md border border-sky-700 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-50 peer-checked/chatgpt:bg-sky-700 peer-checked/chatgpt:text-white peer-focus-visible/chatgpt:ring-2 peer-focus-visible/chatgpt:ring-sky-700 peer-focus-visible/chatgpt:ring-offset-2">ChatGPT</label>
+                    <label for="mcp-app-claude" class="cursor-pointer rounded-r-md border border-l-0 border-sky-700 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-50 peer-checked/claude:bg-sky-700 peer-checked/claude:text-white peer-focus-visible/claude:ring-2 peer-focus-visible/claude:ring-sky-700 peer-focus-visible/claude:ring-offset-2">Claude</label>
+
+                    <dl class="mt-4 w-full space-y-3 text-sm">
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Nome do MCP:</dt>
+                            <dd class="font-semibold text-slate-700 mt-1 sm:mt-0">7Carros</dd>
+                        </div>
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">URL do servidor:</dt>
+                            <dd class="font-semibold text-slate-700 break-all min-w-0 mt-1 sm:mt-0"><?= htmlspecialchars($endpoint, ENT_QUOTES, 'UTF-8') ?></dd>
+                        </div>
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Método de login:</dt>
+                            <dd class="font-semibold text-slate-700 mt-1 sm:mt-0">OAuth</dd>
+                        </div>
+                    </dl>
+
+                    <dl class="mt-4 hidden w-full space-y-3 border-t border-slate-200 pt-4 text-sm peer-checked/chatgpt:block">
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">ID do cliente:</dt>
+                            <dd class="mt-1 min-w-0 break-all font-semibold text-slate-700 sm:mt-0">https://chatgpt.com/oauth/client.json</dd>
+                        </div>
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Segredo do cliente:</dt>
+                            <dd class="mt-1 font-semibold text-slate-700 sm:mt-0">Em branco</dd>
+                        </div>
+                    </dl>
+
+                    <dl class="mt-4 hidden w-full space-y-3 border-t border-slate-200 pt-4 text-sm peer-checked/claude:block">
+                        <div class="sm:flex sm:items-center sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Cliente OAuth:</dt>
+                            <dd class="mt-1 sm:mt-0"><strong class="inline-block rounded bg-sky-50 px-2 py-1 text-sky-800">Seu próprio cliente OAuth</strong></dd>
+                        </div>
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">ID do cliente:</dt>
+                            <dd class="mt-1 font-semibold text-slate-700 sm:mt-0">7carros-claude-web</dd>
+                        </div>
+                        <div class="sm:flex sm:gap-4">
+                            <dt class="font-medium text-slate-500 sm:w-36 sm:flex-shrink-0">Segredo do cliente:</dt>
+                            <dd class="mt-1 font-semibold text-slate-700 sm:mt-0">Em branco</dd>
+                        </div>
+                    </dl>
+                </fieldset>
             </div>
         </section>
         <section class="flex flex-col min-w-0" aria-labelledby="mcp-downloads-title">
