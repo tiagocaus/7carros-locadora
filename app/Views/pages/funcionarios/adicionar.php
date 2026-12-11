@@ -109,9 +109,9 @@
                 <!-- Grid: Role (Função) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
                     <div class="form-input-group">
-                        <label for="funcionarioRole" class="form-label-group"><?= t('modules.funcionarios.fields.role') ?></label>
+                        <label for="funcionarioRole" class="form-label-group"><?= t('modules.funcionarios.fields.role') ?> <span class="text-red-500">*</span></label>
                         <div class="flex">
-                            <select id="funcionarioRole" name="id_role" class="form-input-group-field rounded-r-none border-r-0">
+                            <select id="funcionarioRole" name="id_role" class="form-input-group-field rounded-r-none border-r-0" required>
                                 <option value=""><?= t('modules.funcionarios.placeholders.select_role') ?></option>
                                 <!-- Opções serão carregadas via JavaScript -->
                             </select>
@@ -388,7 +388,6 @@
             passwordMismatch: '<?= addslashes(t('modules.funcionarios.messages.password_mismatch')) ?>',
             saveError: '<?= addslashes(t('modules.funcionarios.messages.save_error')) ?>',
             updateError: <?= js_t('modules.funcionarios.messages.update_error') ?>,
-            selectRole: '<?= addslashes(t('modules.funcionarios.placeholders.select_role')) ?>',
             manageRoles: '<?= addslashes(t('modules.funcionarios.actions.manage_roles')) ?>',
             branchLoadError: '<?= addslashes(t('modules.funcionarios.branch_dropdown.load_error')) ?>',
             branchLoadErrorDetail: '<?= addslashes(t('modules.funcionarios.branch_dropdown.load_error_detail')) ?>',
@@ -559,14 +558,10 @@
                 fotoPreview.src = dados.foto_url;
             }
 
-            // Role (será selecionado após carregar roles)
-            if (dados.id_role) {
-                document.getElementById('funcionarioRole').dataset.selectedValue = dados.id_role;
-                // Tentar selecionar se já carregou
-                const selectRole = document.getElementById('funcionarioRole');
-                if (selectRole.options.length > 1) {
-                    selectRole.value = dados.id_role;
-                }
+            const selectRole = document.getElementById('funcionarioRole');
+            selectRole.value = dados.id_role ?? '';
+            if (selectRole.selectedIndex === -1) {
+                selectRole.selectedIndex = 0;
             }
 
             // Filiais permitidas e filial principal
@@ -1001,7 +996,10 @@
                     // Navegar de volta para lista após sucesso
                     voltarParaLista();
                 } else {
-                    alert((editando ? i18n.updateError : i18n.saveError).replace(':message', result.message || ''));
+                    window.parent.postMessage({
+                        action: 'openAlert',
+                        message: (editando ? i18n.updateError : i18n.saveError).replace(':message', result.message || '')
+                    }, '*');
                 }
             } catch (error) {
                 console.error('Erro ao salvar funcionário:', error);
@@ -1016,29 +1014,24 @@
 
                 if (result.success && result.data) {
                     const selectRole = document.getElementById('funcionarioRole');
-                    if (selectRole) {
-                        // Limpar opções existentes (exceto a primeira)
-                        selectRole.innerHTML = `<option value="">${i18n.selectRole}</option>`;
+                    const roleSelecionada = selectRole.value;
+                    selectRole.options.length = 1;
 
-                        // Adicionar roles
-                        result.data.forEach(role => {
-                            const option = document.createElement('option');
-                            option.value = role.id;
-                            option.textContent = role.name;
-                            if (role.description) {
-                                option.title = role.description;
-                            }
-                            selectRole.appendChild(option);
-                        });
+                    for (const role of result.data) {
+                        const option = document.createElement('option');
+                        option.value = role.id;
+                        option.textContent = role.name;
+                        if (role.description) {
+                            option.title = role.description;
+                        }
+                        option.selected = option.value === roleSelecionada;
+                        selectRole.appendChild(option);
                     }
                 }
             } catch (error) {
                 console.error('Erro ao carregar roles:', error);
             }
         }
-
-        // Carregar roles ao inicializar
-        carregarRoles();
 
         // Botão para adicionar nova role (abre offcanvas de gerenciamento)
         const btnAdicionarRole = document.getElementById('btnAdicionarRole');

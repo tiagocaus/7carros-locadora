@@ -8,6 +8,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Views\Template;
 use App\Models\Funcionario;
+use App\Models\Role;
 use App\Helpers\FileHelper;
 use App\Services\AuditLogService;
 
@@ -168,6 +169,11 @@ class FuncionariosController
                 return;
             }
 
+            $idRole = $this->validarRoleSelecionada($request->input('id_role'));
+            if ($idRole === null) {
+                return;
+            }
+
             try {
                 $planoCriador = Funcionario::planoParaNovoCadastro(Auth::user());
             } catch (\UnexpectedValueException $e) {
@@ -187,7 +193,7 @@ class FuncionariosController
                 'senha' => $request->input('senha', ''),
                 'status' => $request->input('status', 'A'),
                 'foto' => $request->input('foto', ''),
-                'id_role' => $request->input('id_role', null),
+                'id_role' => $idRole,
                 'plano' => $planoCriador,
                 'id_matriz_filial' => $request->input('matriz_filial', null),
                 // Dados pessoais
@@ -231,7 +237,7 @@ class FuncionariosController
             $obrigatorios = ['chave', 'nome', 'usuario', 'email', 'senha', 'cpf'];
 
             // Campos que devem ser null quando vazios (foreign keys e datas)
-            $nullableFields = ['validade_cnh', 'id_role', 'id_matriz_filial'];
+            $nullableFields = ['validade_cnh', 'id_matriz_filial'];
 
             // Converter string vazia para null em campos nullable
             foreach ($nullableFields as $field) {
@@ -321,13 +327,18 @@ class FuncionariosController
                 return;
             }
 
+            $idRole = $this->validarRoleSelecionada($request->input('id_role'));
+            if ($idRole === null) {
+                return;
+            }
+
             // Mapear campos do formulário para campos do banco
             $dados = [
                 'nome' => $request->input('nome'),
                 'email' => $request->input('email'),
                 'status' => $request->input('status'),
                 'foto' => $request->input('foto'),
-                'id_role' => $request->input('id_role'),
+                'id_role' => $idRole,
                 'id_matriz_filial' => $request->input('matriz_filial'),
                 // Dados pessoais
                 'cpf' => $request->input('cpf'),
@@ -382,7 +393,7 @@ class FuncionariosController
             });
 
             // Campos que devem ser null quando vazios (foreign keys e datas)
-            $nullableFields = ['validade_cnh', 'id_role', 'id_matriz_filial'];
+            $nullableFields = ['validade_cnh', 'id_matriz_filial'];
             foreach ($nullableFields as $field) {
                 if (isset($dados[$field]) && $dados[$field] === '') {
                     $dados[$field] = null;
@@ -570,7 +581,7 @@ class FuncionariosController
                 return;
             }
 
-            $roleModel = new \App\Models\Role();
+            $roleModel = new Role();
             $roles = $roleModel->listarParaSelect(Auth::chave());
 
             Response::json([
@@ -583,6 +594,28 @@ class FuncionariosController
                 'message' => 'Erro ao buscar roles: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    private function validarRoleSelecionada(mixed $valor): ?int
+    {
+        $idRole = is_int($valor) || is_string($valor)
+            ? filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+
+        if ($idRole !== false) {
+            $roles = (new Role())->listarParaSelect(Auth::chave());
+            foreach ($roles as $role) {
+                if ((int) $role['id'] === $idRole) {
+                    return $idRole;
+                }
+            }
+        }
+
+        Response::json([
+            'success' => false,
+            'message' => t('modules.funcionarios.placeholders.select_role')
+        ], 422);
+        return null;
     }
 
     /**
