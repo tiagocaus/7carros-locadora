@@ -1,0 +1,11 @@
+{
+    "networkPolicy": {
+      "default": "deny",
+      "allow": [
+        "srv1.hostcia.com.br",
+        "*.hostcia.com.br",
+        "1.1.1.1",
+        "8.8.8.8"
+        ]
+    }
+  }
