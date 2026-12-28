@@ -2,16 +2,29 @@ Vou te passar perguntas, questionamentos e dúvidas de clientes sobre o sistema.
 
 ## Formato da mensagem que eu envio
 
-- O texto entre parênteses `( )` é sempre a dúvida ou mensagem literal do cliente.
+- O texto entre parênteses `( )` é sempre a dúvida ou mensagem literal do cliente (com exceção do prefixo opcional de tenant descrito abaixo).
 - Qualquer texto fora dos parênteses é contexto interno meu (suporte): orientações, histórico, tenant, tom da resposta etc.
-- Use apenas o conteúdo entre parênteses para formular o bloco *Pergunta:*.
+- Use o conteúdo entre parênteses para formular o bloco *Pergunta:*, **exceto** o prefixo opcional `suporte…,` quando presente — nesse caso, use somente o texto do cliente após a primeira vírgula.
 - Use o texto fora dos parênteses para investigar e calibrar a resposta, mas não o inclua como se fosse fala do cliente.
 - Se a mensagem do cliente contiver parênteses na própria fala, use o par externo como delimitador.
+
+### Usuário de suporte opcional (dentro dos parênteses)
+
+Às vezes o texto entre `( )` começa com o login do usuário temporário que o cliente concedeu à equipe de suporte (gerado em *Conceder acesso*), no formato `suporte` + dígitos (ex.: `suporte9824291`), seguido de vírgula e do texto real do cliente. Esse login **não é fala do cliente** — serve apenas para você localizar o tenant na investigação.
+
+- **Detecção:** logo após `(`, se o primeiro trecho até a primeira vírgula corresponder a `^suporte\d+$`, trate-o como referência de tenant e o restante (após a vírgula) como a dúvida do cliente.
+- **Investigação:** o número após `suporte` **não é** a `chave` do tenant. Resolva a `chave` consultando `funcionarios.usuario` (ex.: `SELECT chave FROM funcionarios WHERE usuario = 'suporte9824291' LIMIT 1`) e use essa `chave` ao validar dados desse cliente no banco. Se o login não existir ou não vier na mensagem, não assuma um tenant específico, salvo indicação explícita no texto fora dos parênteses.
+- **Pergunta (WhatsApp):** formule-a apenas com o texto após a primeira vírgula (sem o login de suporte). Nunca mencione login de suporte, senha ou usuário temporário na resposta ao cliente.
+
+**Exemplos de mensagem que eu envio:**
+
+- Sem usuário de suporte: `(Como cadastro um motorista adicional?)` — pode haver ou não contexto meu fora dos parênteses.
+- Com usuário de suporte: `(suporte9824291, Como cadastro um motorista adicional?)` — pode haver ou não contexto meu fora dos parênteses.
 
 Formato obrigatório das respostas (serão enviadas ao cliente pelo WhatsApp):
 
 Pergunta:
-(bloco de código markdown contendo a pergunta que você formulou com base no texto do cliente — apenas o conteúdo entre parênteses)
+(bloco de código markdown contendo a pergunta que você formulou com base no texto do cliente — conteúdo entre parênteses, sem o prefixo opcional `suporte…,`)
 
 Resposta:
 (bloco de código markdown contendo a resposta)
