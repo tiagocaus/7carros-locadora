@@ -442,12 +442,6 @@
                     </table>
                 </div>
 
-                <div class="mt-4">
-                    <button type="button" id="btnAdicionarParcelaAvulsa" class="btn-secondary py-2 px-4 rounded-md text-sm font-medium flex items-center">
-                        <i class="fas fa-plus mr-2"></i><?= t('modules.contratos.financial.add_single_installment') ?>
-                    </button>
-                </div>
-
                 <div id="formEditarParcelaContrato" class="mt-4 bg-blue-50 p-4 rounded-md hidden">
                     <h4 class="text-sm font-semibold text-blue-700 mb-3">
                         <i class="fas fa-edit mr-1"></i><?= t('modules.contratos.financial.edit_payment') ?>
@@ -854,6 +848,7 @@ $jsT = static fn(string $key, array $replace = []): string => $jsText(t($key, $r
         'selectPaymentMethod' => t('modules.contratos.messages.select_payment_method'),
         'informFirstDueDate' => t('modules.contratos.messages.inform_first_due_date'),
         'generateInstallmentsError' => t('modules.contratos.messages.generate_installments_error'),
+        'contractPaymentFailure' => t('modules.financeiro.contract_payment_failure'),
         'saveInstallmentsError' => t('modules.contratos.messages.save_installments_error'),
         'invalidValue' => t('modules.contratos.messages.invalid_value'),
         'clearAllConfirm' => t('modules.contratos.messages.clear_all_confirm'),

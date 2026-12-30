@@ -5,6 +5,11 @@
  */
 
 return [
+    'invalid_revenue_account' => 'Select a valid revenue account.',
+    'rental_account_missing' => 'The rental revenue account (4.1.1.03) is unavailable.',
+    'invalid_single_payment' => 'Enter a positive amount, a valid due date, a bank account and a payment method.',
+    'contract_payment_failure' => 'Contract saved. Payment creation could not be confirmed. Check the Financial tab before trying again.',
+
     // Titles
     'title' => 'Financial Entries',
     'title_singular' => 'Financial Entry',

@@ -73,13 +73,15 @@ $bloqueia = static function (callable $acao, string $mensagem) use ($assert): vo
 };
 
 try {
-    foreach (['locacoes', 'locacoes_veiculos', 'veiculos', 'financeiro', 'financeiro_itens', 'logs'] as $tabela) {
+    foreach (['locacoes', 'locacoes_veiculos', 'veiculos', 'financeiro', 'financeiro_itens', 'logs', 'planos_de_contas'] as $tabela) {
         $estrutura = 'teste_estrutura_' . $tabela;
         $db->query("CREATE TEMPORARY TABLE {$estrutura} LIKE {$tabela}");
         $temporarias[] = $estrutura;
         $db->query("CREATE TEMPORARY TABLE {$tabela} LIKE {$estrutura}");
         $temporarias[] = $tabela;
     }
+    $inserir('planos_de_contas', ['id' => 801, 'chave' => '0', 'hierarquia' => '4.1.1.03', 'tipo' => 'R']);
+    $inserir('planos_de_contas', ['id' => 802, 'chave' => $chave, 'hierarquia' => '4.2.2.02', 'tipo' => 'R']);
     foreach ([1, 2] as $id) {
         $inserir('veiculos', ['id' => $id, 'chave' => $chave, 'placa' => 'TESTE' . $id]);
     }
@@ -106,9 +108,12 @@ try {
     $dadosAvulsa = ['valor' => 100, 'data_venci' => '2026-10-24'];
 
     foreach ([900001 => 1, 900002 => 1, 900003 => null] as $id => $esperado) {
-        $gerado = $model->gerarParcelas($id, $dadosGeracao, $chave)[0];
+        $quantidade = $id === 900001 ? 3 : 1;
+        $geradas = $model->gerarParcelas($id, ['quantidade' => $quantidade] + $dadosGeracao, $chave);
+        $assert(count($geradas) === $quantidade, "Quantidade de parcelas geradas para {$id}");
         $avulso = $model->adicionarParcela($id, $dadosAvulsa, $chave);
-        foreach ([$gerado, $avulso] as $financeiroId) {
+        foreach ([...$geradas, $avulso] as $financeiroId) {
+            $assert((int) $buscar($financeiroId)['id_plano_de_conta'] === 801, 'Receita de locação na geração e avulsa');
             $valor = $buscar($financeiroId)['id_veiculo'];
             $assert(($valor === null ? null : (int) $valor) === $esperado, "Veiculo correto na locacao {$id}, financeiro {$financeiroId}");
         }
@@ -123,7 +128,8 @@ try {
     // Substituicao: novas parcelas usam o ultimo veiculo; as antigas preservam o primeiro.
     $anterior = (int) $db->query('SELECT MIN(id) FROM financeiro WHERE id_locacao = 900002')->fetch_row()[0];
     $vinculo(900002, 2, '2026-10-25 12:00:00', $chave, '2026-10-25 10:00:00');
-    $nova = $model->adicionarParcela(900002, $dadosAvulsa, $chave);
+    $nova = $model->adicionarParcela(900002, $dadosAvulsa + ['id_plano_de_conta' => 802], $chave);
+    $assert((int) $buscar($nova)['id_plano_de_conta'] === 802, 'Avulsa respeita a receita selecionada');
     $assert((int) $buscar($anterior)['id_veiculo'] === 1 && (int) $buscar($nova)['id_veiculo'] === 2, 'Substituicao preserva parcelas antigas e vincula novas ao ultimo veiculo');
     $db->query("UPDATE financeiro SET pago = 'S', data_pago = '2026-10-24' WHERE id = {$nova}");
     $db->query("UPDATE financeiro SET pago = 'N', data_pago = NULL WHERE id = {$nova}");

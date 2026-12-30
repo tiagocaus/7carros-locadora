@@ -38,6 +38,10 @@ try {
     foreach ([101 => '1.1.6.01', 102 => '1.1.6.02', 103 => '1.1.5.01', 104 => '1.1.5.02'] as $id => $hierarquia) {
         $insert('planos_de_contas', ['id' => $id, 'chave' => '0', 'hierarquia' => $hierarquia, 'tipo' => 'A']);
     }
+    $insert('planos_de_contas', ['id' => 501, 'chave' => '0', 'hierarquia' => '4.1.1.03', 'tipo' => 'R']);
+    $insert('planos_de_contas', ['id' => 502, 'chave' => $_SESSION['chave'], 'hierarquia' => '4.2.2.02', 'tipo' => 'R']);
+    $insert('planos_de_contas', ['id' => 503, 'chave' => '2222222222222', 'hierarquia' => '4.2.2.02', 'tipo' => 'R']);
+    $insert('planos_de_contas', ['id' => 504, 'chave' => '0', 'hierarquia' => '3.4.1.23', 'tipo' => 'D']);
     $insert('contas_bancarias', ['id' => 1, 'chave' => $_SESSION['chave'], 'nome' => 'Conta teste', 'e_conta_bancaria' => 'S', 'status' => 'A']);
     $insert('formas_pagamento', ['id' => 1, 'chave' => $_SESSION['chave'], 'nome' => 'Forma teste', 'lancar_pago' => 'N', 'status' => 'A']);
     $contratoBase = ['chave' => $_SESSION['chave'], 'data_ini' => '2026-10-06 16:33:00',
@@ -91,6 +95,43 @@ try {
     $check($model->limparParcelasPendentes(15) === 12, 'Regeneracao remove apenas as 12 parcelas');
     $check(count($model->salvarParcelasContrato(15, $parcelas, $_SESSION['chave'])) === 12, 'Regeneracao recria aluguel');
     $check((int) (new ContratoCaucao())->buscarAtivaPorContrato(15)['id_financeiro_entrada'] === (int) $caucaoNova['id_financeiro_entrada'], 'Criacao e regeneracao preservam a mesma entrada da caucao');
+
+    $check((int) $db->query('SELECT COUNT(*) FROM financeiro WHERE id_contrato = 15 AND id_plano_de_conta = 501')->fetch_row()[0] === 12,
+        'Todas as parcelas usam a hierarquia global de locação');
+    $repeticao = $model->salvarParcelasContratoComResultado(15, $parcelas, $_SESSION['chave'], false);
+    $check(!$repeticao['ids_criados'] && $repeticao['total_confirmado'] === 12, 'Renovação repetida não duplica parcelas');
+    $insert('contratos', ['id' => 20, 'codigo' => 'AVULSA20', 'id_matriz_filial_retirada' => 88] + $contratoBase);
+    $avulsa = ['valor' => '40,50', 'data_venci' => '2026-10-25', 'id_conta' => 1, 'id_forma_pagamento' => 1];
+    (new App\Models\Financeiro())->validarPagamentoAvulso($avulsa);
+    $id = $model->adicionarParcelaAvulsa(20, $avulsa, $_SESSION['chave']);
+    $linha = $db->query("SELECT * FROM financeiro WHERE id = {$id}")->fetch_assoc();
+    $check((int) $linha['id_matriz_filial'] === 88 && (int) $linha['id_plano_de_conta'] === 501, 'Avulsa recebe filial e plano padrão');
+    $id = $model->adicionarParcelaAvulsa(20, $avulsa + ['id_plano_de_conta' => 502], $_SESSION['chave']);
+    $check((int) $db->query("SELECT id_plano_de_conta FROM financeiro WHERE id = {$id}")->fetch_row()[0] === 502, 'Permite outra receita do tenant');
+    foreach ([503, 504, 999, '', null] as $invalido) {
+        try {
+            $model->adicionarParcelaAvulsa(20, $avulsa + ['id_plano_de_conta' => $invalido], $_SESSION['chave']);
+            throw new RuntimeException('Plano indevido aceito');
+        } catch (InvalidArgumentException $e) {
+            $check((int) $db->query("SELECT total_parcelas FROM financeiro WHERE id = {$id}")->fetch_row()[0] === 2, 'Plano inválido não renumera');
+        }
+    }
+    $insert('planos_de_contas', ['id' => 505, 'chave' => '0', 'hierarquia' => Contrato::PLANO_CONTA_AVARIAS, 'tipo' => 'R']);
+    $avaria = $model->adicionarParcelaAvulsa(20, $avulsa + ['id_plano_de_conta' => 505, 'tipo_lancamento' => 'avaria'], $_SESSION['chave']);
+    $check((int) $db->query("SELECT id_plano_de_conta FROM financeiro WHERE id = {$avaria}")->fetch_row()[0] === 505, 'Preserva plano de avarias');
+    $idSemFilial = $model->adicionarParcelaAvulsa(15, $avulsa + ['id_plano_de_conta' => 502], $_SESSION['chave']);
+    $baixa = (new App\Models\Financeiro())->baixarParcial($idSemFilial, 10.00, '2026-10-25', '2026-11-25', $_SESSION['chave']);
+    $diferenca = (int) $baixa['id_diferenca'];
+    $check((int) $db->query("SELECT id_plano_de_conta FROM financeiro WHERE id = {$diferenca}")->fetch_row()[0] === 502,
+        'Baixa parcial preserva o plano escolhido na avulsa');
+    $db->query("DELETE FROM planos_de_contas WHERE id = 501");
+    try {
+        $model->salvarParcelasContratoComResultado(15, $parcelas, $_SESSION['chave'], substituirPendentes: true);
+        throw new RuntimeException('Geração sem plano aceita');
+    } catch (InvalidArgumentException $e) {
+        $check((int) $db->query('SELECT COUNT(*) FROM financeiro WHERE id_contrato = 15 AND id_plano_de_conta = 501')->fetch_row()[0] === 12,
+            'Falha ao resolver plano preserva todas as pendências');
+    }
 
     echo "OK: {$checks} verificacoes.\n";
 } finally {

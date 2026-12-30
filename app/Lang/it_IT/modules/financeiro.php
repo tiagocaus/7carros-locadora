@@ -5,6 +5,11 @@
  */
 
 return [
+    'invalid_revenue_account' => 'Seleziona un conto di ricavo valido.',
+    'rental_account_missing' => 'Il conto dei ricavi da noleggio (4.1.1.03) non è disponibile.',
+    'invalid_single_payment' => 'Inserisci un importo positivo, una scadenza, un conto bancario e un metodo di pagamento validi.',
+    'contract_payment_failure' => 'Contratto salvato. Impossibile confermare la creazione dei pagamenti. Controlla la scheda Finanze prima di riprovare.',
+
     // Titoli
     'title' => 'Registrazioni Finanziarie',
     'title_singular' => 'Registrazione Finanziaria',

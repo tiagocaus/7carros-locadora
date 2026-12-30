@@ -397,6 +397,7 @@ $locacao->gerarParcelas($locacaoId, [
 ```
 
 - Divide o saldo restante em N parcelas iguais
+- Classifica todas as novas parcelas como receita de locação (`4.1.1.03`). Se o plano estiver indisponível, a geração termina antes da reserva de sequências.
 - Quando recebe snapshot da tela, recalcula o total final antes de gerar
 - O snapshot inclui os dados ainda nao salvos da devolucao (`odometro_ini`,
   `odometro_fim`, `km_controlado_franquia`, `km_valor` e `combustivel_fim`),
@@ -477,11 +478,17 @@ desconto e não confia no valor enviado pelo navegador.
 
 ### Parcela Avulsa
 
+Em **Financeiro → Pagamentos → Pagamento avulso**, o formulário sugere o plano
+`4.1.1.03` e permite selecionar outra receita. A ação **Adicionar avaria** usa
+o plano específico `4.2.2.01`. Veja as regras de validação em [Financeiro](financeiro.md#plano-de-contas-dos-pagamentos-de-aluguel).
+
 ```php
 $locacao->adicionarParcela($locacaoId, [
     'valor' => 150.00,
     'data_venci' => '2025-05-15',
-    'descricao' => 'Taxa adicional',
+    'id_conta' => 1,
+    'id_forma_pagamento' => 2,
+    'descricao' => 'Complemento de aluguel',
 ], $chave);
 ```
 

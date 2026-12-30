@@ -5,6 +5,11 @@
  */
 
 return [
+    'invalid_revenue_account' => 'Selecione um plano de contas de receita válido.',
+    'rental_account_missing' => 'Plano de contas de receita de aluguer (4.1.1.03) indisponível.',
+    'invalid_single_payment' => 'Indique um valor positivo, vencimento, conta bancária e forma de pagamento válidos.',
+    'contract_payment_failure' => 'Contrato guardado. Não foi possível confirmar a criação dos pagamentos. Verifique o separador Financeiro antes de tentar novamente.',
+
     // Títulos
     'title' => 'Lançamentos Financeiros',
     'title_singular' => 'Lançamento Financeiro',

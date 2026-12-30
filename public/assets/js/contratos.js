@@ -3,10 +3,11 @@
     const i18n = window.i18n_contratos || {};
 
     // ===== ESTADO =====
-    let editando = false;
-    let contratoFinalizado = false;
+    const registroInicial = document.getElementById('registroId')?.value;
+    const editando = Boolean(registroInicial);
+    let contratoFinalizado = document.getElementById('contratoStatus')?.value === 'F';
     let contratoEncerramento = null;
-    let registroId = null;
+    let registroId = registroInicial || null;
 
     // Dados do contrato
     let veiculos = [];
@@ -18,7 +19,6 @@
     let parcelas = []; // Parcelas financeiras
     let parcelasOriginais = []; // Para detectar alteracoes
     let confirmacaoPendente = null;
-    let parcelaAvulsaRascunho = null;
     let parcelaContratoAcaoPendente = null;
     let parcelaContratoEdicaoIndex = null;
 
@@ -79,13 +79,7 @@
             carregarContasBancarias()
         ]);
 
-        // Verificar se estamos editando (suporta /editar/{id} e /adicionar/{id} para compatibilidade)
-        const pathMatchEditar = window.location.pathname.match(/\/contratos\/editar\/(\d+)/);
-        const pathMatchAdicionar = window.location.pathname.match(/\/contratos\/adicionar\/(\d+)/);
-        const pathMatch = pathMatchEditar || pathMatchAdicionar;
-        if (pathMatch) {
-            registroId = pathMatch[1];
-            editando = true;
+        if (editando) {
             if (pageTitle) pageTitle.textContent = i18n.editTitle || 'Editar Contrato';
             await carregarDados(registroId);
             // Configurar toggle da secao de config de pagamento (modo edicao)
@@ -325,32 +319,6 @@
         if (event.data && event.data.action === 'genericModalClosed' && confirmacaoPendente) {
             confirmacaoPendente = null;
             parcelaContratoAcaoPendente = null;
-            return;
-        }
-
-        if (event.data && event.data.action === 'parcelaAvulsaDataInformada') {
-            const dataVenci = (event.data.value || '').trim();
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(dataVenci)) {
-                window.parent.postMessage({ action: 'openAlert', message: i18n.invalidDate || 'Data invalida. Use o formato AAAA-MM-DD.' }, '*');
-                return;
-            }
-
-            parcelaAvulsaRascunho = { data_venci: dataVenci };
-            window.parent.postMessage({
-                action: 'openInputModal',
-                title: i18n.addInstallment || 'Adicionar parcela',
-                label: i18n.promptInstallmentValue || 'Valor da parcela',
-                value: '',
-                callbackAction: 'parcelaAvulsaValorInformado'
-            }, '*');
-            return;
-        }
-
-        if (event.data && event.data.action === 'parcelaAvulsaValorInformado') {
-            if (!parcelaAvulsaRascunho) return;
-            const dataVenci = parcelaAvulsaRascunho.data_venci;
-            parcelaAvulsaRascunho = null;
-            executarAdicionarParcelaAvulsa(dataVenci, event.data.value || '');
             return;
         }
 
@@ -2438,7 +2406,15 @@
                 // Contrato novo com parcelas: salvar parcelas com o novo ID
                 if (!editando && parcelas.length > 0 && result.data?.id) {
                     registroId = result.data.id;
-                    await salvarParcelas();
+                    const erroParcelas = await salvarParcelas();
+                    if (erroParcelas) {
+                        window.parent.postMessage({
+                            action: 'openAlert',
+                            message: i18n.contractPaymentFailure + ' ' + erroParcelas
+                        }, '*');
+                        navegarPara(`/pages/contratos/editar/${registroId}`);
+                        return;
+                    }
                 }
 
                 const deveAtualizarPagamentosCaucao = editando
@@ -2631,17 +2607,14 @@
                         message: message
                     }, '*');
                 }
-                await carregarParcelasContrato();
-            } else {
-                window.parent.postMessage({ action: 'openAlert', message: result.message || (i18n.saveInstallmentsError || 'Erro ao salvar parcelas') }, '*');
+                return null;
             }
+            return result.message || i18n.saveInstallmentsError;
         } catch (e) {
-            console.error('Erro ao salvar parcelas:', e);
-            window.parent.postMessage({ action: 'openAlert', message: i18n.saveInstallmentsError || 'Erro ao salvar parcelas' }, '*');
+            return i18n.saveInstallmentsError;
         }
     }
 
-    // Carrega parcelas existentes do contrato
     async function carregarParcelasContrato() {
         if (!registroId) return;
 
@@ -2674,7 +2647,7 @@
                     if (elBtnRegenerar) elBtnRegenerar.classList.toggle('hidden', !temPendentes);
                 } else {
                     // Estado vazio (sem parcelas)
-                    if (elParcelasGeradas) elParcelasGeradas.classList.add('hidden');
+                    elParcelasGeradas?.classList.toggle('hidden', !editando);
                     if (elBtnLimpar) elBtnLimpar.classList.add('hidden');
                     if (elBtnRegenerar) elBtnRegenerar.classList.add('hidden');
                     if (elSemParcelas) elSemParcelas.classList.remove('hidden');
@@ -2969,6 +2942,7 @@
         restaurarFormularioParcelaContrato('formEditarParcelaContrato');
         restaurarFormularioParcelaContrato('formMarcarPagoContrato');
         removerLinhaFormularioParcelaContrato();
+        document.getElementById('formAdicionarParcela')?.classList.add('hidden');
         document.getElementById('formAdicionarAvaria')?.classList.add('hidden');
     }
 
@@ -3205,49 +3179,6 @@
     }
 
     // Adiciona parcela avulsa
-    async function adicionarParcelaAvulsa() {
-        parcelaAvulsaRascunho = null;
-        window.parent.postMessage({
-            action: 'openInputModal',
-            title: i18n.addInstallment || 'Adicionar parcela',
-            label: i18n.promptDueDate || 'Data de vencimento (AAAA-MM-DD)',
-            value: '',
-            callbackAction: 'parcelaAvulsaDataInformada'
-        }, '*');
-    }
-
-    async function executarAdicionarParcelaAvulsa(dataVenci, valorStr) {
-        const valor = Currency.parse(valorStr);
-        if (valor <= 0) {
-            window.parent.postMessage({ action: 'openAlert', message: i18n.invalidValue || 'Valor invalido' }, '*');
-            return;
-        }
-
-        try {
-            const result = await API.post(`/api/contratos/${registroId}/parcela-avulsa`, {
-                data_venci: dataVenci,
-                valor: valor,
-                id_conta: document.getElementById('id_conta')?.value,
-                id_forma_pagamento: document.getElementById('id_forma_pagamento')?.value
-            });
-
-            if (result.success) {
-                if (window.parent !== window) {
-                    window.parent.postMessage({
-                        action: 'showToast',
-                        type: 'success',
-                        message: result.message
-                    }, '*');
-                }
-                await carregarParcelasContrato();
-            } else {
-                window.parent.postMessage({ action: 'openAlert', message: result.message || (i18n.addInstallmentError || 'Erro ao adicionar parcela') }, '*');
-            }
-        } catch (e) {
-            console.error('Erro ao adicionar parcela:', e);
-        }
-    }
-
     function popularSelectAvariaContrato() {
         const selectConta = document.getElementById('avaria_id_conta');
         const selectForma = document.getElementById('avaria_id_forma_pagamento');
@@ -3356,8 +3287,12 @@
         });
 
         if (editando) {
-            // Modo edicao: eventos de parcelas existentes
-            document.getElementById('btnAdicionarParcelaAvulsa')?.addEventListener('click', adicionarParcelaAvulsa);
+            configurarPagamentoAvulso({
+                botao: 'btnAdicionarParcelaAvulsa',
+                url: () => registroId && !contratoFinalizado ? `/api/contratos/${registroId}/parcela-avulsa` : null,
+                antesDeAbrir: esconderFormulariosPagamentoContrato,
+                recarregar: carregarParcelasContrato
+            });
             document.getElementById('btnResolverDiferenca')?.addEventListener('click', resolverDiferenca);
             document.getElementById('btnRegenerarPendentes')?.addEventListener('click', regenerarPendentes);
         } else {
@@ -3367,7 +3302,6 @@
             });
 
             document.getElementById('btnLimparParcelas')?.addEventListener('click', limparParcelas);
-            document.getElementById('btnAdicionarParcelaAvulsa')?.addEventListener('click', adicionarParcelaAvulsa);
 
             // Definir data padrao do primeiro vencimento
             const primeiroVencimento = document.getElementById('primeiro_vencimento');

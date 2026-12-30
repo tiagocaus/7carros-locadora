@@ -19,6 +19,7 @@ use App\Models\ContatoEmail;
 use App\Models\ContatoTelefone;
 use App\Models\Fornecedor;
 use App\Models\MatrizFilial;
+use App\Models\Financeiro;
 use App\Models\PlanoDeContas;
 use App\Helpers\FilialHelper;
 use App\Helpers\DateHelper;
@@ -425,6 +426,7 @@ class LocacoesController
         }
 
         $html = Template::render('pages.locacoes.adicionar', [
+            'planoLocacao' => (new PlanoDeContas())->buscarPorHierarquia(PlanoDeContas::RECEITA_LOCACAO),
             'locacao' => $locacao,
         ]);
         Response::html($html);
@@ -1995,7 +1997,7 @@ class LocacoesController
      * Adiciona parcela avulsa a uma locacao
      *
      * POST /api/locacoes/{id}/parcelas
-     * Body: { valor, data_venci, id_conta, id_forma_pagamento, descricao }
+     * Body: { valor, data_venci, id_conta, id_forma_pagamento, id_plano_de_conta, descricao }
      */
     public function adicionarParcela(Request $request, int $id): void
     {
@@ -2033,27 +2035,7 @@ class LocacoesController
                 }
             }
 
-            if (empty($dados['valor'])) {
-                Response::json(['success' => false, 'message' => $this->apiMessage('value_required')], 400);
-                return;
-            }
-
-            if (empty($dados['data_venci'])) {
-                Response::json(['success' => false, 'message' => $this->apiMessage('due_date_required')], 400);
-                return;
-            }
-
-            if (empty($dados['id_conta'])) {
-                Response::json(['success' => false, 'message' => $this->apiMessage('bank_account_required')], 400);
-                return;
-            }
-
-            if (empty($dados['id_forma_pagamento'])) {
-                Response::json(['success' => false, 'message' => $this->apiMessage('payment_method_required')], 400);
-                return;
-            }
-
-            $chave = Auth::chave();
+            (new Financeiro())->validarPagamentoAvulso($dados);
             $idParcela = $locacaoModel->adicionarParcela($id, $dados, $chave);
 
             $acaoLog = $tipoLancamento === 'avaria'

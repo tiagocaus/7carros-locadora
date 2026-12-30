@@ -1384,6 +1384,23 @@ class Financeiro extends Model
         );
     }
 
+    /** Validação comum aos formulários de pagamento avulso, antes da renumeração. */
+    public function validarPagamentoAvulso(array $dados): void
+    {
+        $valor = $dados['valor'] ?? null;
+        $data = $dados['data_venci'] ?? null;
+        $conta = filter_var($dados['id_conta'] ?? null, FILTER_VALIDATE_INT);
+        $forma = filter_var($dados['id_forma_pagamento'] ?? null, FILTER_VALIDATE_INT);
+
+        if (!is_scalar($valor) || is_bool($valor) || round(currency_parse($valor), 2) <= 0
+            || !is_string($data) || !$this->dataValida($data)
+            || !is_string($dados['descricao'] ?? '')
+            || !$conta || !(new ContaBancaria())->buscarPorId($conta)
+            || !$forma || !(new FormaPagamento())->buscarPorId($forma)) {
+            throw new \InvalidArgumentException(t('modules.financeiro.invalid_single_payment'));
+        }
+    }
+
     private function dataValida(string $data): bool
     {
         $dt = \DateTime::createFromFormat('Y-m-d', $data);

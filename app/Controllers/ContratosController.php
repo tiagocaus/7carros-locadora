@@ -30,6 +30,7 @@ use App\Models\Cliente;
 use App\Models\Fornecedor;
 use App\Models\Checklist;
 use App\Models\ChecklistModelo;
+use App\Models\Financeiro;
 use App\Models\PlanoDeContas;
 use App\Models\Whatsapp;
 use App\Models\Sms;
@@ -291,6 +292,7 @@ class ContratosController
         ];
 
         $html = Template::render('pages.contratos.editar', [
+            'planoLocacao' => (new PlanoDeContas())->buscarPorHierarquia(PlanoDeContas::RECEITA_LOCACAO),
             'contrato' => $contrato,
             'permissions' => $permissions
         ]);
@@ -3960,6 +3962,8 @@ class ContratosController
                     'envios' => $envios,
                 ]
             ]);
+        } catch (\InvalidArgumentException $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 400);
         } catch (\Exception $e) {
             Response::json([
                 'success' => false,
@@ -4135,10 +4139,6 @@ class ContratosController
                 return;
             }
 
-            // Se salvar = true, criar as parcelas no banco
-            // Primeiro, remover parcelas pendentes existentes
-            $removidas = $contratoModel->limparParcelasPendentes($id);
-
             // Usar as parcelas do request se enviadas (com possíveis overrides), senão usar as do preview
             $parcelasParaSalvar = !empty($dados['parcelas']) && is_array($dados['parcelas'])
                 ? $dados['parcelas']
@@ -4156,7 +4156,11 @@ class ContratosController
             }
 
             // Salvar parcelas
-            $ids = $contratoModel->salvarParcelasContrato($id, $parcelasParaSalvar, $chave);
+            $resultado = $contratoModel->salvarParcelasContratoComResultado(
+                $id, $parcelasParaSalvar, $chave, substituirPendentes: true
+            );
+            $ids = $resultado['ids_criados'];
+            $removidas = $resultado['parcelas_removidas'];
             $enviosCobranca = [];
 
             if (!empty($dados['from_creation']) && !empty($ids)) {
@@ -4192,6 +4196,8 @@ class ContratosController
                     'envios_cobranca' => $enviosCobranca
                 ]
             ]);
+        } catch (\InvalidArgumentException $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 400);
         } catch (\Exception $e) {
             Response::json([
                 'success' => false,
@@ -4239,7 +4245,7 @@ class ContratosController
      * Adiciona parcela avulsa ao contrato
      *
      * POST /api/contratos/{id}/parcela-avulsa
-     * Body: id_conta, id_forma_pagamento, data_venci, valor, descricao
+     * Body: id_conta, id_forma_pagamento, id_plano_de_conta, data_venci, valor, descricao
      */
     public function parcelaAvulsa(Request $request, int $id): void
     {
@@ -4294,23 +4300,7 @@ class ContratosController
                 }
             }
 
-            // Validações
-            if (empty($dados['data_venci'])) {
-                Response::json([
-                    'success' => false,
-                    'message' => 'Data de vencimento é obrigatória'
-                ], 400);
-                return;
-            }
-
-            if (empty($dados['valor']) || (float) $dados['valor'] <= 0) {
-                Response::json([
-                    'success' => false,
-                    'message' => 'Valor deve ser maior que zero'
-                ], 400);
-                return;
-            }
-
+            (new Financeiro())->validarPagamentoAvulso($dados);
             $parcelaId = $contratoModel->adicionarParcelaAvulsa($id, $dados, $chave);
 
             // Log de auditoria
@@ -4327,6 +4317,8 @@ class ContratosController
                 'message' => $tipoLancamento === 'avaria' ? 'Avaria adicionada com sucesso' : 'Parcela adicionada com sucesso',
                 'data' => ['id' => $parcelaId]
             ]);
+        } catch (\InvalidArgumentException $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 400);
         } catch (\Exception $e) {
             Response::json([
                 'success' => false,

@@ -5,6 +5,11 @@
  */
 
 return [
+    'invalid_revenue_account' => 'Seleccione una cuenta de ingresos válida.',
+    'rental_account_missing' => 'La cuenta de ingresos por alquiler (4.1.1.03) no está disponible.',
+    'invalid_single_payment' => 'Indique un importe positivo, una fecha de vencimiento, una cuenta bancaria y una forma de pago válidos.',
+    'contract_payment_failure' => 'Contrato guardado. No se pudo confirmar la creación de los pagos. Revise la pestaña Finanzas antes de volver a intentarlo.',
+
     // Títulos
     'title' => 'Movimientos Financieros',
     'title_singular' => 'Movimiento Financiero',

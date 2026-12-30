@@ -831,6 +831,21 @@ Quando um veiculo eh substituido durante um contrato/locacao:
 | `adicionarParcela()` | Locacao | Parcela avulsa com veiculo ativo |
 | `criarParcelas()` | Financeiro | Propaga `id_veiculo` do registro base |
 
+### Plano de contas dos pagamentos de aluguel
+
+Contratos e locações gravam `financeiro.id_plano_de_conta` em cada nova parcela.
+A geração automática usa a hierarquia `4.1.1.03` (De locação), consultada uma vez
+por lote no contexto da empresa e dos planos globais. Essa regra também vale nas
+renovações. Não há reclassificação retroativa de parcelas existentes.
+
+Os endpoints `POST /api/contratos/{id}/parcela-avulsa` e
+`POST /api/locacoes/{id}/parcelas` recebem valor positivo, vencimento, conta,
+forma de pagamento, `id_plano_de_conta` e descrição opcional. O formulário
+sugere o plano de locação. Se uma integração omitir o campo, o servidor aplica
+essa mesma sugestão. Um ID enviado em branco, inexistente, de outra empresa ou
+de tipo diferente de receita é rejeitado antes da renumeração. Avarias usam
+`4.2.2.01`, definido pelo servidor. A baixa parcial mantém o plano da origem.
+
 ### Cobranca automatica de parcelas de contrato
 
 Na criacao de um contrato novo, quando o front envia parcelas para `/api/contratos/{id}/gerar-parcelas` com `salvar=true` e `from_creation=true`, o backend salva as parcelas em `financeiro`, cria ou reutiliza o link em `pagamentos_links` para cada parcela e enfileira o template `payment_reminder` para email, WhatsApp e SMS. O envio e assincrono via `messages_queue`; indisponibilidade de um canal fica registrada no resumo da resposta e nao desfaz as parcelas.

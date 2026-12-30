@@ -15,6 +15,30 @@ class PlanoDeContas extends Model
     use Auditable;
     use DetectsCrossTenant;
 
+    public const RECEITA_LOCACAO = '4.1.1.03';
+
+    /** A geração automática não aceita substituição do plano pelo navegador. */
+    public function planoReceitaLocacao(array $avulsa = []): int
+    {
+        $informado = array_key_exists('id_plano_de_conta', $avulsa);
+        if ($informado) {
+            $id = filter_var($avulsa['id_plano_de_conta'], FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1],
+            ]);
+            $plano = $id && !is_bool($avulsa['id_plano_de_conta']) ? $this->buscarPorId($id) : null;
+        } else {
+            $plano = $this->buscarPorHierarquia(self::RECEITA_LOCACAO);
+        }
+
+        if (!$plano || $plano['tipo'] !== 'R') {
+            throw new \InvalidArgumentException(t($informado
+                ? 'modules.financeiro.invalid_revenue_account'
+                : 'modules.financeiro.rental_account_missing'));
+        }
+
+        return (int) $plano['id'];
+    }
+
     /**
      * Retorna o nome da entidade para auditoria
      */

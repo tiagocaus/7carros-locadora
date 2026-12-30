@@ -758,49 +758,7 @@
                     </div>
                 </div>
 
-                <!-- Formulario adicionar parcela avulsa (toggle) -->
-                <div id="formAdicionarParcela" class="bg-green-50 p-4 rounded-md mb-4 hidden">
-                    <h4 class="text-sm font-semibold text-green-700 mb-3"><?= t('modules.locacoes.installments.add_single') ?></h4>
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-                        <div class="md:col-span-2 form-input-group">
-                            <label class="form-label-group"><?= t('modules.locacoes.installments.value') ?></label>
-                            <div class="relative">
-                                <span class="currency-symbol absolute top-1/2 transform -translate-y-1/2 text-slate-500">R$</span>
-                                <input type="text" id="parcela_valor" class="form-input-group-field pl-10 input-moeda">
-                            </div>
-                        </div>
-                        <div class="md:col-span-3 form-input-group">
-                            <label class="form-label-group"><?= t('modules.locacoes.installments.due_date') ?></label>
-                            <input type="date" id="parcela_data_venci" class="form-input-group-field">
-                        </div>
-                        <div class="md:col-span-3 form-input-group">
-                            <label class="form-label-group"><?= t('modules.locacoes.installments.bank_account') ?></label>
-                            <select id="parcela_id_conta" class="form-input-group-field chosen-select" data-chosen-type="server-side" data-chosen-search-url="/api/contas-bancarias/buscar" data-chosen-placement="bottom" data-chosen-placeholder="<?= t('common.labels.select') ?>">
-                                <option value=""><?= t('common.labels.select') ?></option>
-                            </select>
-                        </div>
-                        <div class="md:col-span-2 form-input-group">
-                            <label class="form-label-group"><?= t('modules.locacoes.installments.payment_method_short') ?></label>
-                            <select id="parcela_id_forma_pagamento" class="form-input-group-field chosen-select" data-chosen-type="server-side" data-chosen-search-url="/api/formas-pagamento/select" data-chosen-placement="bottom" data-chosen-placeholder="<?= t('common.labels.select') ?>">
-                                <option value=""><?= t('common.labels.select') ?></option>
-                            </select>
-                        </div>
-                        <div class="md:col-span-2 form-input-group flex items-end space-x-2">
-                            <button type="button" id="btnConfirmarAdicionarParcela" class="btn-blue py-2 px-3 rounded-md text-sm font-medium flex-1">
-                                <i class="fas fa-check mr-1"></i><?= t('common.buttons.save') ?>
-                            </button>
-                            <button type="button" id="btnCancelarAdicionarParcela" class="btn-secondary py-2 px-3 rounded-md text-sm font-medium">
-                                <i class="fas fa-times"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mt-2">
-                        <div class="md:col-span-6 form-input-group">
-                            <label class="form-label-group"><?= t('modules.locacoes.installments.description') ?></label>
-                            <input type="text" id="parcela_descricao" class="form-input-group-field" placeholder="<?= t('modules.locacoes.installments.optional_description') ?>">
-                        </div>
-                    </div>
-                </div>
+                @include('pages.financeiro._pagamento_avulso', ['planoLocacao' => $planoLocacao ?? null])
 
                 <div id="formAdicionarAvaria" class="bg-orange-50 p-4 rounded-md mb-4 hidden">
                     <h4 class="text-sm font-semibold text-orange-700 mb-3"><?= t('modules.locacoes.installments.add_damage') ?></h4>
@@ -3758,10 +3716,11 @@ $jsT = static fn(string $key, array $replace = []): string => $jsText(t($key, $r
 
                 const vencimento = p.data_venci ? DateHelper.format(p.data_venci) : '-';
                 const valor = fmtCurrency(parseFloat(p.valor_total) || 0);
-                const descricao = p.descricao || i18n.installments.installmentLabel.replace(':num', p.parcela || (idx + 1));
+                const descricao = document.createElement('span');
+                descricao.textContent = p.descricao || i18n.installments.installmentLabel.replace(':num', p.parcela || (idx + 1));
 
                 return `<tr class="border-b border-slate-100">
-                    <td class="px-3 py-2">${descricao}</td>
+                    <td class="px-3 py-2">${descricao.innerHTML}</td>
                     <td class="px-3 py-2 text-center">${vencimento}</td>
                     <td class="px-3 py-2 text-right font-medium">${valor}</td>
                     <td class="px-3 py-2 text-center">${statusBadge}</td>
@@ -3932,11 +3891,15 @@ $jsT = static fn(string $key, array $replace = []): string => $jsText(t($key, $r
             }
         });
 
-        document.getElementById('btnAdicionarParcela')?.addEventListener('click', () => {
-            document.getElementById('formAdicionarParcela')?.classList.toggle('hidden');
-            document.getElementById('formGerarParcelas')?.classList.add('hidden');
-            document.getElementById('formAdicionarAvaria')?.classList.add('hidden');
-            esconderFormularioBaixaLocacao();
+        configurarPagamentoAvulso({
+            botao: 'btnAdicionarParcela',
+            url: () => isEditing && locacaoData ? `/api/locacoes/${locacaoData.id}/parcelas` : null,
+            antesDeAbrir() {
+                document.getElementById('formGerarParcelas').classList.add('hidden');
+                document.getElementById('formAdicionarAvaria').classList.add('hidden');
+                esconderFormularioBaixaLocacao();
+            },
+            recarregar: carregarParcelas
         });
 
         document.getElementById('btnAdicionarAvaria')?.addEventListener('click', () => {
@@ -3948,10 +3911,6 @@ $jsT = static fn(string $key, array $replace = []): string => $jsText(t($key, $r
 
         document.getElementById('btnCancelarGerarParcelas')?.addEventListener('click', () => {
             document.getElementById('formGerarParcelas')?.classList.add('hidden');
-        });
-
-        document.getElementById('btnCancelarAdicionarParcela')?.addEventListener('click', () => {
-            document.getElementById('formAdicionarParcela')?.classList.add('hidden');
         });
 
         document.getElementById('btnCancelarAdicionarAvaria')?.addEventListener('click', () => {
@@ -4005,47 +3964,6 @@ $jsT = static fn(string $key, array $replace = []): string => $jsText(t($key, $r
             } catch (e) {
                 console.error('Erro ao gerar parcelas:', e);
                 window.parent.postMessage({ action: 'openAlert', message: i18n.installments.generateError }, '*');
-            }
-        });
-
-        // Confirmar adicionar parcela avulsa
-        document.getElementById('btnConfirmarAdicionarParcela')?.addEventListener('click', async () => {
-            if (!isEditing || !locacaoData) return;
-
-            const valor = document.getElementById('parcela_valor')?.value;
-            const dataVenci = document.getElementById('parcela_data_venci')?.value;
-            const idConta = document.getElementById('parcela_id_conta')?.value;
-            const idFormaPgto = document.getElementById('parcela_id_forma_pagamento')?.value;
-            const descricao = document.getElementById('parcela_descricao')?.value || '';
-
-            if (!valor || !dataVenci || !idConta || !idFormaPgto) {
-                window.parent.postMessage({ action: 'openAlert', message: i18n.allRequiredFields }, '*');
-                return;
-            }
-
-            try {
-                const result = await API.post(`/api/locacoes/${locacaoData.id}/parcelas`, {
-                    valor: valor,
-                    data_venci: dataVenci,
-                    id_conta: idConta,
-                    id_forma_pagamento: idFormaPgto,
-                    descricao: descricao
-                });
-
-                if (result.success) {
-                    window.parent.postMessage({ action: 'openAlert', message: i18n.installments.added }, '*');
-                    document.getElementById('formAdicionarParcela')?.classList.add('hidden');
-                    // Limpar campos
-                    document.getElementById('parcela_valor').value = '';
-                    document.getElementById('parcela_data_venci').value = '';
-                    document.getElementById('parcela_descricao').value = '';
-                    carregarParcelas();
-                } else {
-                    window.parent.postMessage({ action: 'openAlert', message: result.message || i18n.installments.addError }, '*');
-                }
-            } catch (e) {
-                console.error('Erro ao adicionar parcela:', e);
-                window.parent.postMessage({ action: 'openAlert', message: i18n.installments.addError }, '*');
             }
         });
 

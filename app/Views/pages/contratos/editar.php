@@ -514,6 +514,8 @@
                     </button>
                 </div>
 
+                @include('pages.financeiro._pagamento_avulso', ['planoLocacao' => $planoLocacao ?? null])
+
                 <div id="formAdicionarAvaria" class="mt-4 bg-orange-50 p-4 rounded-md hidden">
                     <h4 class="text-sm font-semibold text-orange-700 mb-3"><?= t('modules.contratos.financial.add_damage_charge') ?></h4>
                     <div class="grid grid-cols-1 md:grid-cols-12 gap-4">

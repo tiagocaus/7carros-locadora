@@ -839,6 +839,7 @@ class Locacao extends Model
             throw new \InvalidArgumentException('Locação não encontrada');
         }
 
+        $planoId = (new PlanoDeContas())->planoReceitaLocacao();
         $idVeiculo = $this->veiculoParaNovaParcela($locacaoId, $locacao);
 
         $quantidade = (int) ($dados['quantidade'] ?? 1);
@@ -908,6 +909,7 @@ class Locacao extends Model
                 'id_forma_pagamento' => !empty($dados['id_forma_pagamento']) ? (int) $dados['id_forma_pagamento'] : ($locacao['id_forma_pagamento'] ?? null),
                 'tipo' => 'R',
                 'pago' => 'N',
+                'id_plano_de_conta' => $planoId,
                 'parcela' => $numParcela,
                 'total_parcelas' => ($proximaParcela - 1) + $quantidade,
                 'descricao' => "Locação #{$locacao['codigo']} - Parcela {$numParcela}/" . (($proximaParcela - 1) + $quantidade),
@@ -939,7 +941,7 @@ class Locacao extends Model
      * Adiciona parcela avulsa a locacao
      *
      * @param int $locacaoId ID da locacao
-     * @param array $dados [valor, data_venci, id_conta, id_forma_pagamento, descricao]
+     * @param array $dados [valor, data_venci, id_conta, id_forma_pagamento, id_plano_de_conta, descricao]
      * @param string $chave Tenant key
      * @return int ID da parcela criada
      */
@@ -950,6 +952,7 @@ class Locacao extends Model
             throw new \InvalidArgumentException('Locação não encontrada');
         }
 
+        $planoId = (new PlanoDeContas())->planoReceitaLocacao($dados);
         $idVeiculo = $this->veiculoParaNovaParcela($locacaoId, $locacao);
 
         // Buscar proximo numero de parcela
@@ -989,12 +992,12 @@ class Locacao extends Model
             'id_matriz_filial' => $locacao['id_matriz_filial_retirada'],
             'id_conta' => $dados['id_conta'] ?? ($locacao['id_conta'] ?? null),
             'id_forma_pagamento' => $dados['id_forma_pagamento'] ?? ($locacao['id_forma_pagamento'] ?? null),
-            'id_plano_de_conta' => $dados['id_plano_de_conta'] ?? null,
+            'id_plano_de_conta' => $planoId,
             'tipo' => 'R',
             'pago' => 'N',
             'parcela' => $proximaParcela,
             'total_parcelas' => $novoTotal,
-            'descricao' => $dados['descricao'] ?? "Locação #{$locacao['codigo']} - Parcela {$proximaParcela}/{$novoTotal}",
+            'descricao' => trim($dados['descricao'] ?? '') ?: "Locação #{$locacao['codigo']} - Parcela {$proximaParcela}/{$novoTotal}",
             'data_venci' => $dados['data_venci'],
             'valor_subtotal' => $this->toDecimal($dados['valor']),
             'valor_total' => $this->toDecimal($dados['valor']),

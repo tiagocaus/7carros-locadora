@@ -1596,15 +1596,23 @@ class Contrato extends Model
      * @param array $parcelas Lista de parcelas a salvar
      * @param string $chave Chave do tenant
      * @param bool $compararValor Se true, exige mesmo vencimento e valor para considerar existente
-     * @return array{ids_criados: array, ids_existentes: array, total_esperado: int, total_confirmado: int}
+     * @param bool $substituirPendentes Limpa as pendências apenas após validar o plano.
+     * @return array{ids_criados: array, ids_existentes: array, total_esperado: int, total_confirmado: int, parcelas_removidas: int}
      */
-    public function salvarParcelasContratoComResultado(int $contratoId, array $parcelas, string $chave, bool $compararValor = true): array
-    {
+    public function salvarParcelasContratoComResultado(
+        int $contratoId,
+        array $parcelas,
+        string $chave,
+        bool $compararValor = true,
+        bool $substituirPendentes = false
+    ): array {
         $contrato = $this->buscarPorId($contratoId);
         if (!$contrato) {
             throw new \InvalidArgumentException('Contrato não encontrado');
         }
 
+        $planoId = (new PlanoDeContas())->planoReceitaLocacao();
+        $removidas = $substituirPendentes ? $this->limparParcelasPendentes($contratoId) : 0;
         $ids = [];
         $idsExistentes = [];
         $financeiroModel = new Financeiro();
@@ -1648,6 +1656,7 @@ class Contrato extends Model
                 'id_matriz_filial' => $idMatrizFilial ?: null,
                 'id_conta' => $parcela['id_conta'] ?? null,
                 'id_forma_pagamento' => $parcela['id_forma_pagamento'] ?? null,
+                'id_plano_de_conta' => $planoId,
                 'tipo' => 'R', // Receita
                 'pago' => 'N',
                 'parcela' => $parcela['parcela'],
@@ -1669,6 +1678,7 @@ class Contrato extends Model
         }
 
         return [
+            'parcelas_removidas' => $removidas,
             'ids_criados' => $ids,
             'ids_existentes' => $idsExistentes,
             'total_esperado' => count($parcelas),
@@ -1911,6 +1921,8 @@ class Contrato extends Model
             throw new \InvalidArgumentException('Contrato não encontrado');
         }
 
+        $planoId = (new PlanoDeContas())->planoReceitaLocacao($dados);
+
         // Buscar próximo número de parcela
         $maxParcela = $this->qb
             ->table('financeiro')
@@ -1949,12 +1961,13 @@ class Contrato extends Model
             'id_cliente' => $contrato['id_cliente'],
             'id_conta' => $dados['id_conta'] ?? null,
             'id_forma_pagamento' => $dados['id_forma_pagamento'] ?? null,
-            'id_plano_de_conta' => $dados['id_plano_de_conta'] ?? null,
+            'id_matriz_filial' => $contrato['id_matriz_filial_retirada'] ?? null,
+            'id_plano_de_conta' => $planoId,
             'tipo' => 'R',
             'pago' => 'N',
             'parcela' => $proximaParcela,
             'total_parcelas' => $novoTotal,
-            'descricao' => $dados['descricao'] ?? "Contrato #{$contrato['codigo']} - Parcela avulsa {$proximaParcela}",
+            'descricao' => trim($dados['descricao'] ?? '') ?: "Contrato #{$contrato['codigo']} - Parcela avulsa {$proximaParcela}",
             'data_venci' => $dados['data_venci'],
             'valor_subtotal' => currency_parse($dados['valor']),
             'valor_total' => currency_parse($dados['valor']),
