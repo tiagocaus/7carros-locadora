@@ -21,7 +21,7 @@ return [
     'domain'               => 'Domínio',
     'domain_placeholder'   => 'ex: minhalocadora.com.br',
     'domain_required'      => 'Informe o domínio desejado',
-    'domain_invalid'       => 'Domínio inválido. Use o formato: exemplo.com.br',
+    'domain_invalid'       => 'Informe apenas o domínio principal, como 7carros.com.br. Subdomínios não são permitidos.',
     'domain_available'     => 'Domínio disponível para registro!',
     'domain_taken'         => 'Domínio já está registrado.',
     'domain_check_unknown' => 'Não foi possível confirmar a disponibilidade. Tente novamente.',

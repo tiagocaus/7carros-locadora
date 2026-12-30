@@ -13,7 +13,7 @@ return [
     'domain'               => 'Domain',
     'domain_placeholder'   => 'e.g.: myrentals.com',
     'domain_required'      => 'Please enter the desired domain',
-    'domain_invalid'       => 'Invalid domain. Use the format: example.com',
+    'domain_invalid'       => 'Enter only the main domain, such as company123.com. Subdomains are not allowed.',
     'domain_available'     => 'Domain is available for registration!',
     'domain_taken'         => 'Domain is already registered.',
     'domain_check_unknown' => 'Domain availability could not be confirmed. Please try again.',

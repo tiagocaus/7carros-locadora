@@ -23,7 +23,7 @@ O módulo Website permite que cada tenant (locadora) tenha seu próprio site pú
 
 | Feature | Descrição |
 |---------|-----------|
-| Ativação de site | Fluxo de solicitação com verificação DNS real |
+| Ativação de site | Validação do domínio principal e consulta de disponibilidade para novos registros |
 | Customização visual | Presets de cor + override individual + CSS customizado |
 | Conteúdo editável | Textos por página com WYSIWYG |
 | Multi-idioma (i18n) | Conteúdo e UI em múltiplos idiomas |
@@ -63,7 +63,7 @@ inativo → pendente → ativo ↔ suspenso
    └─ Se status = ativo → mostra painel de configurações
 
 2. Tela "Ativar Website":
-   ├─ Campo: domínio (ex: minhalocadora.com.br)
+   ├─ Campo: domínio principal (ex: 7carros.com.br)
    ├─ Opção: "Quero registrar o domínio" / "Já tenho meu domínio (vou alterar o DNS)"
    ├─ Hospedagem contratada automaticamente com a 7Carros
    ├─ Botão "Verificar" → WhoisJSON consulta disponibilidade de registro
@@ -94,6 +94,31 @@ Na tela de ativação, o site é apresentado como gratuito, mas a hospedagem é 
    ├─ Muda status para "ativo"
    └─ Executa deploy inicial para o FTP informado
 ```
+
+### Domínio principal na ativação
+
+As duas opções de ativação exigem um único nome antes do sufixo público.
+São aceitos `7carros.com.br`, `123.com` e `minha-empresa.co.uk`. O prefixo
+`www.` é removido antes da validação e da confirmação. Subdomínios como
+`reservas.empresa.com.br`, sufixos isolados como `com.br` e extensões
+desconhecidas são recusados. Sites já publicados mantêm a normalização anterior.
+
+- Para um domínio existente, a tela usa `GET /api/website/verificar-dominio`
+  com `dominio` e `somente_validar=1`. A resposta contém `data.dominio`
+  normalizado, sem consulta externa e sem indicação de disponibilidade.
+- Para registro, o mesmo endpoint sem essa opção valida antes de consultar o
+  WhoisJSON. Alterar o campo ou a opção invalida a verificação anterior.
+- O `POST /api/website/ativar` repete a validação antes de enviar o e-mail
+  ou alterar o status. Os dois endpoints retornam HTTP 422 para domínio inválido.
+
+`WebsiteDomain::exigirPrincipal()` usa a cópia local da seção ICANN da
+[Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) em
+`app/Config/public_suffix_list.dat`. A seção PRIVATE é excluída para impedir
+que subdomínios de plataformas sejam tratados como domínios principais.
+Para atualizar a cópia, preserve o cabeçalho com licença e versão, os marcadores
+de início e fim da seção ICANN e uma regra por linha. Converta nomes para ASCII
+com UTS #46 não transicional, mantendo os prefixos `*.` e `!`. Execute
+`php tests/test_website_activation_domain.php` antes de publicar a lista.
 
 ### Verificação de Disponibilidade do Domínio (WhoisJSON)
 

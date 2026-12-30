@@ -32,7 +32,7 @@ class WebsiteService
      */
     public function solicitarAtivacao(array $dados): array
     {
-        $dominio = WebsiteDomain::exigirValido((string) ($dados['dominio'] ?? ''));
+        $dominio = WebsiteDomain::exigirPrincipal((string) ($dados['dominio'] ?? ''));
         $usuario = Auth::user();
         $chave = trim((string) ($usuario['chave'] ?? ''));
         $username = trim((string) ($usuario['usuario'] ?? ''));

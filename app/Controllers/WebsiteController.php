@@ -18,6 +18,7 @@ use App\Models\SiteDeployLog;
 use App\Models\SiteLink;
 use App\Models\SiteBanner;
 use App\Services\WebsiteService;
+use App\Services\WebsiteDomain;
 use App\Services\WhoisJsonService;
 use App\Services\AuditLogService;
 use App\Helpers\FileHelper;
@@ -799,7 +800,7 @@ class WebsiteController
                 'quer_registro' => (bool) $request->input('quer_registro'),
             ];
 
-            if (empty($dados['dominio'])) {
+            if (!is_string($dados['dominio']) || trim($dados['dominio']) === '') {
                 Response::json(['success' => false, 'message' => t('modules.website.domain_required')], 422);
                 return;
             }
@@ -822,7 +823,12 @@ class WebsiteController
     {
         try {
             $dominio = $request->query('dominio', '');
-            $result = (new WhoisJsonService())->verificarDisponibilidade($dominio);
+            if (!is_string($dominio)) {
+                throw new \InvalidArgumentException('Dominio invalido');
+            }
+            $result = $request->query('somente_validar') === '1'
+                ? ['dominio' => WebsiteDomain::exigirPrincipal($dominio)]
+                : (new WhoisJsonService())->verificarDisponibilidade($dominio);
 
             Response::json(['success' => true, 'data' => $result]);
         } catch (\InvalidArgumentException $e) {

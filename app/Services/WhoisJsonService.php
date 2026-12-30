@@ -26,10 +26,7 @@ class WhoisJsonService
      */
     public function verificarDisponibilidade(string $dominio): array
     {
-        $dominioNormalizado = WebsiteDomain::normalizar($dominio);
-        if ($dominioNormalizado === '') {
-            throw new \InvalidArgumentException('Dominio invalido');
-        }
+        $dominioNormalizado = WebsiteDomain::exigirPrincipal($dominio);
 
         if ($this->apiKey === '') {
             throw new \RuntimeException('APIWHOISJSON_API_KEY nao configurada');

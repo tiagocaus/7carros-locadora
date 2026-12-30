@@ -81,6 +81,11 @@ assertWhoisJsonThrows(
     fn() => $service->verificarDisponibilidade('dominio-invalido'),
     'Dominio invalido'
 );
+assertWhoisJsonThrows(
+    fn() => $service->verificarDisponibilidade('reservas.7carros.com.br'),
+    'Dominio invalido'
+);
+assertWhoisJson(count($requests) === 3, 'Dominio invalido nao deve consultar o WhoisJSON.');
 
 foreach ([401, 429, 500] as $httpStatus) {
     $httpError = static fn(): array => [

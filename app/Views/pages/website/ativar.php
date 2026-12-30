@@ -53,13 +53,13 @@
                     <div class="form-input-group mb-5">
                         <label for="dominio" class="form-label-group"><?= t('modules.website.domain') ?></label>
                         <div class="flex gap-2">
-                            <input type="text" id="dominio" name="dominio" class="form-input-group-field flex-1" placeholder="<?= t('modules.website.domain_placeholder') ?>" pattern="[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z]{2,})+" title="<?= t('modules.website.domain_invalid') ?>" required>
+                            <input type="text" id="dominio" name="dominio" class="form-input-group-field flex-1" placeholder="<?= t('modules.website.domain_placeholder') ?>" maxlength="253" autocapitalize="none" spellcheck="false" title="<?= t('modules.website.domain_invalid') ?>" required>
                             <button type="button" id="btnVerificarDns" class="bg-purple-600 text-white hover:bg-purple-700 py-2 px-4 rounded-md text-sm font-medium whitespace-nowrap hidden">
                                 <i class="fas fa-search mr-1"></i> Verificar
                             </button>
                         </div>
                     </div>
-                    <p id="dnsResult" class="text-sm mb-5 ml-2 hidden"></p>
+                    <p id="dnsResult" role="status" class="text-sm mb-5 ml-2 hidden"></p>
 
                     <!-- Botao -->
                     <div class="flex justify-center">
@@ -128,155 +128,138 @@
         pageLoading.done();
     });
 
-    const dominioRegex = /^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z]{2,})+$/;
+    const campo = document.getElementById('dominio');
     const btnVerificar = document.getElementById('btnVerificarDns');
     const btnAtivar = document.getElementById('btnAtivar');
     const resultEl = document.getElementById('dnsResult');
-    let dominioDisponivel = false;
+    const opcoes = document.querySelectorAll('input[name="quer_registro"]');
+    let versao = 0;
+    let disponivel = null;
+    let confirmacao = null;
+    let consultando = false;
 
-    function atualizarBotaoAtivar() {
-        const radio = document.querySelector('input[name="quer_registro"]:checked');
-        if (!radio) {
-            btnAtivar.disabled = true;
+    function opcao() {
+        return document.querySelector('input[name="quer_registro"]:checked')?.value;
+    }
+
+    function atualizarBotoes() {
+        const registro = opcao() === '1';
+        btnVerificar.classList.toggle('hidden', !registro);
+        btnVerificar.disabled = consultando;
+        btnAtivar.disabled = consultando || !opcao() || (registro && !disponivel);
+    }
+
+    function limparVerificacao() {
+        versao++;
+        disponivel = null;
+        confirmacao = null;
+        consultando = false;
+        resultEl.classList.add('hidden');
+        atualizarBotoes();
+    }
+
+    campo.addEventListener('input', limparVerificacao);
+    opcoes.forEach(radio => radio.addEventListener('change', limparVerificacao));
+
+    function mostrarResultado(texto, cor) {
+        resultEl.textContent = texto;
+        resultEl.className = 'text-sm mb-5 ml-2 ' + cor;
+    }
+
+    async function verificarDominio(registro) {
+        limparVerificacao();
+        const dominio = campo.value.trim();
+        if (!dominio) {
+            toast.error(<?= js_t('modules.website.domain_required') ?>);
             return;
         }
-        if (radio.value === '1') {
-            btnAtivar.disabled = !dominioDisponivel;
-        } else {
-            btnAtivar.disabled = false;
+        // O servidor resolve a extensão e distingue o domínio principal de um subdomínio.
+        if (!/^[a-z0-9.-]+$/i.test(dominio)) {
+            toast.error(<?= js_t('modules.website.domain_invalid') ?>);
+            return;
+        }
+
+        const consulta = versao;
+        consultando = true;
+        atualizarBotoes();
+        const erro = <?= js_t('modules.website.domain_check_error') ?>;
+        if (registro) {
+            mostrarResultado('Verificando...', 'text-slate-500');
+        }
+
+        try {
+            const params = registro ? { dominio } : { dominio, somente_validar: 1 };
+            const result = await API.get('/api/website/verificar-dominio', params);
+            if (consulta !== versao) return;
+            if (!result.success || !result.data?.dominio) {
+                mostrarResultado(result.message || erro, 'text-red-600');
+                return;
+            }
+
+            campo.value = result.data.dominio;
+            if (!registro) return result.data.dominio;
+
+            if (result.data.disponivel === true) {
+                disponivel = result.data.dominio;
+                mostrarResultado(<?= js_t('modules.website.domain_available') ?>, 'text-green-600');
+            } else if (result.data.disponivel === false) {
+                mostrarResultado(<?= js_t('modules.website.domain_taken') ?>, 'text-red-600');
+            } else {
+                mostrarResultado(<?= js_t('modules.website.domain_check_unknown') ?>, 'text-amber-600');
+            }
+        } catch (error) {
+            if (consulta === versao) mostrarResultado(erro, 'text-red-600');
+        } finally {
+            if (consulta === versao) {
+                consultando = false;
+                atualizarBotoes();
+            }
         }
     }
 
-    // Mostrar/esconder botao Verificar e controlar estado do Ativar
-    document.querySelectorAll('input[name="quer_registro"]').forEach(radio => {
-        radio.addEventListener('change', function() {
-            dominioDisponivel = false;
-            resultEl.classList.add('hidden');
-            if (this.value === '1') {
-                btnVerificar.classList.remove('hidden');
-            } else {
-                btnVerificar.classList.add('hidden');
-            }
-            atualizarBotaoAtivar();
-        });
-    });
+    btnVerificar.addEventListener('click', () => verificarDominio(true));
 
-    // Reset verificacao ao alterar dominio
-    document.getElementById('dominio').addEventListener('input', function() {
-        dominioDisponivel = false;
-        resultEl.classList.add('hidden');
-        atualizarBotaoAtivar();
-    });
-
-    // Verificar disponibilidade do dominio
-    btnVerificar.addEventListener('click', async function() {
-        const dominio = document.getElementById('dominio').value.trim();
-        if (!dominio) return;
-        if (!dominioRegex.test(dominio)) {
-            toast.error('<?= t("modules.website.domain_invalid") ?>');
-            return;
-        }
-
-        dominioDisponivel = false;
-        atualizarBotaoAtivar();
-        resultEl.classList.remove('hidden', 'text-green-600', 'text-red-600', 'text-amber-600');
-        resultEl.textContent = 'Verificando...';
-        resultEl.classList.add('text-slate-500');
-
-        btnVerificar.disabled = true;
-        btnVerificar.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Verificando...';
-
-        try {
-            const result = await API.get('/api/website/verificar-dominio', { dominio });
-            if (result.success && result.data) {
-                resultEl.classList.remove('text-slate-500');
-                if (result.data.disponivel === true) {
-                    resultEl.textContent = <?= js_t('modules.website.domain_available') ?>;
-                    resultEl.classList.add('text-green-600');
-                    dominioDisponivel = true;
-                } else if (result.data.disponivel === false) {
-                    resultEl.textContent = <?= js_t('modules.website.domain_taken') ?>;
-                    resultEl.classList.add('text-red-600');
-                    dominioDisponivel = false;
-                } else {
-                    resultEl.textContent = <?= js_t('modules.website.domain_check_unknown') ?>;
-                    resultEl.classList.add('text-amber-600');
-                    dominioDisponivel = false;
-                }
-                atualizarBotaoAtivar();
-            } else {
-                resultEl.textContent = result.message || <?= js_t('modules.website.domain_check_error') ?>;
-                resultEl.classList.remove('text-slate-500');
-                resultEl.classList.add('text-red-600');
-                dominioDisponivel = false;
-                atualizarBotaoAtivar();
-            }
-        } catch (error) {
-            resultEl.textContent = <?= js_t('modules.website.domain_check_error') ?>;
-            resultEl.classList.remove('text-slate-500');
-            resultEl.classList.add('text-red-600');
-        } finally {
-            btnVerificar.disabled = false;
-            btnVerificar.innerHTML = '<i class="fas fa-search mr-1"></i> Verificar';
-        }
-    });
-
-    // Escutar confirmacao do modal
-    window.addEventListener('message', function(event) {
-        if (event.data && event.data.action === 'genericConfirmed') {
-            enviarAtivacao();
-        }
-    });
-
-    // Submit ativacao — abre modal de confirmacao
-    document.getElementById('formAtivar').addEventListener('submit', function(e) {
+    document.getElementById('formAtivar').addEventListener('submit', async function(e) {
         e.preventDefault();
+        if (consultando || !opcao()) return;
 
-        const dominio = document.getElementById('dominio').value.trim();
-        const radio = document.querySelector('input[name="quer_registro"]:checked');
-        if (!radio) {
-            toast.error(<?= js_t("modules.website.select_domain_option") ?>);
-            return;
-        }
-        if (!dominio) {
-            toast.error('<?= t("modules.website.domain_required") ?>');
-            return;
-        }
-        if (!dominioRegex.test(dominio)) {
-            toast.error('<?= t("modules.website.domain_invalid") ?>');
-            return;
-        }
+        const querRegistro = opcao() === '1';
+        const dominio = querRegistro ? disponivel : await verificarDominio(false);
+        if (!dominio || dominio !== campo.value) return;
 
-        const querRegistro = radio.value === '1';
-        let msg = '<?= t("modules.website.confirm_domain") ?>: ' + dominio + '\n\n';
+        confirmacao = { dominio, quer_registro: querRegistro };
+        let msg = <?= js_t('modules.website.confirm_domain') ?> + ': ' + dominio + '\n\n';
         if (querRegistro) {
-            msg += '<?= t("modules.website.confirm_charge_domain") ?>\n';
+            msg += <?= js_t('modules.website.confirm_charge_domain') ?> + '\n';
         }
-        msg += <?= js_t("modules.website.confirm_charge_hosting") ?>;
+        msg += <?= js_t('modules.website.confirm_charge_hosting') ?>;
 
         window.parent.postMessage({
             action: 'openGenericConfirmModal',
-            title: '<?= t("modules.website.confirm_activation_title") ?>',
+            title: <?= js_t('modules.website.confirm_activation_title') ?>,
             message: msg,
-            confirmText: '<?= t("modules.website.confirm_activate") ?>'
-        }, '*');
+            confirmText: <?= js_t('modules.website.confirm_activate') ?>
+        }, window.location.origin);
     });
 
-    async function enviarAtivacao() {
-        const dominio = document.getElementById('dominio').value.trim();
-        const querRegistro = document.querySelector('input[name="quer_registro"]:checked')?.value === '1';
+    window.addEventListener('message', function(event) {
+        if (event.source !== window.parent || event.origin !== window.location.origin) return;
+        if (event.data?.action === 'genericModalClosed') confirmacao = null;
+        if (event.data?.action === 'genericConfirmed' && confirmacao) {
+            enviarAtivacao(confirmacao);
+            confirmacao = null;
+        }
+    });
 
+    async function enviarAtivacao(dados) {
         try {
-            const result = await API.post('/api/website/ativar', {
-                dominio,
-                quer_registro: querRegistro,
-            });
+            const result = await API.post('/api/website/ativar', dados);
 
             if (result.success) {
                 toast.success(result.message);
                 document.getElementById('estadoFormulario').classList.add('hidden');
                 document.getElementById('estadoPendente').classList.remove('hidden');
-                document.getElementById('pendenteDominio').textContent = dominio;
+                document.getElementById('pendenteDominio').textContent = dados.dominio;
             } else {
                 toast.error(result.message || '<?= t("common.messages.error") ?>');
             }
@@ -285,8 +268,7 @@
         }
     }
 
-    // Estado inicial: botao desabilitado ate selecionar radio
-    btnAtivar.disabled = true;
+    atualizarBotoes();
 })();
 </script>
 @endsection

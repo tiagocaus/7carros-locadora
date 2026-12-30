@@ -13,7 +13,7 @@ return [
     'domain'               => 'Domínio',
     'domain_placeholder'   => 'ex: minhalocadora.pt',
     'domain_required'      => 'Indique o domínio pretendido',
-    'domain_invalid'       => 'Domínio inválido. Use o formato: exemplo.pt',
+    'domain_invalid'       => 'Indique apenas o domínio principal, como empresa123.pt. Não são permitidos subdomínios.',
     'domain_available'     => 'Domínio disponível para registo!',
     'domain_taken'         => 'O domínio já está registado.',
     'domain_check_unknown' => 'Não foi possível confirmar a disponibilidade. Tente novamente.',

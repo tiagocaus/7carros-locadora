@@ -13,7 +13,7 @@ return [
     'domain'               => 'Dominio',
     'domain_placeholder'   => 'es: mionoleggio.it',
     'domain_required'      => 'Inserisci il dominio desiderato',
-    'domain_invalid'       => 'Dominio non valido. Usa il formato: esempio.com',
+    'domain_invalid'       => 'Inserisci solo il dominio principale, ad esempio azienda123.it. I sottodomini non sono ammessi.',
     'domain_available'     => 'Dominio disponibile per la registrazione!',
     'domain_taken'         => 'Il dominio è già registrato.',
     'domain_check_unknown' => 'Non è stato possibile confermare la disponibilità. Riprova.',

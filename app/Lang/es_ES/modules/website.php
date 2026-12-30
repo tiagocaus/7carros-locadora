@@ -13,7 +13,7 @@ return [
     'domain'               => 'Dominio',
     'domain_placeholder'   => 'ej: mialquiler.com',
     'domain_required'      => 'Ingrese el dominio deseado',
-    'domain_invalid'       => 'Dominio inválido. Use el formato: ejemplo.com',
+    'domain_invalid'       => 'Introduzca solo el dominio principal, como empresa123.com. No se permiten subdominios.',
     'domain_available'     => '¡Dominio disponible para registro!',
     'domain_taken'         => 'El dominio ya está registrado.',
     'domain_check_unknown' => 'No se pudo confirmar la disponibilidad. Inténtelo de nuevo.',

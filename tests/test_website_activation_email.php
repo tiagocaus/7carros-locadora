@@ -126,6 +126,17 @@ assertWebsiteActivation(
 
 $mensagensAntesDaFalha = count($mensagens);
 $atualizacoesAntesDaFalha = count($configModel->atualizacoes);
+foreach ([true, false] as $registro) {
+    try {
+        $service->solicitarAtivacao([
+            'dominio' => 'reservas.empresa123.com.br',
+            'quer_registro' => $registro,
+        ]);
+        throw new RuntimeException('Subdominio deveria impedir a solicitacao.');
+    } catch (InvalidArgumentException $exception) {
+        assertWebsiteActivation($exception->getMessage() === 'Dominio invalido', 'Erro de dominio inesperado.');
+    }
+}
 unset($_SESSION['user_usuario']);
 
 try {
