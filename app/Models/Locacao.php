@@ -942,11 +942,14 @@ class Locacao extends Model
      *
      * @param int $locacaoId ID da locacao
      * @param array $dados [valor, data_venci, id_conta, id_forma_pagamento, id_plano_de_conta, descricao]
-     * @param string $chave Tenant key
      * @return int ID da parcela criada
      */
-    public function adicionarParcela(int $locacaoId, array $dados, string $chave): int
+    public function adicionarParcela(int $locacaoId, array $dados): int
     {
+        if (empty($_SESSION['chave'])) {
+            throw new \InvalidArgumentException('Empresa da locação não identificada.');
+        }
+
         $locacao = $this->buscarPorId($locacaoId);
         if (!$locacao) {
             throw new \InvalidArgumentException('Locação não encontrada');
@@ -985,7 +988,6 @@ class Locacao extends Model
         $financeiroModel = new Financeiro();
 
         return $financeiroModel->criar([
-            'chave' => $chave,
             'id_locacao' => $locacaoId,
             'id_veiculo' => $idVeiculo,
             'id_cliente' => $locacao['id_cliente'],

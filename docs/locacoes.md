@@ -489,8 +489,10 @@ $locacao->adicionarParcela($locacaoId, [
     'id_conta' => 1,
     'id_forma_pagamento' => 2,
     'descricao' => 'Complemento de aluguel',
-], $chave);
+]);
 ```
+
+O QueryBuilder usa a empresa da sessão ao consultar a locação, atualizar a numeração e inserir o lançamento. A ação exige sessão com empresa e permissão na filial de retirada.
 
 ### Resumo Financeiro
 

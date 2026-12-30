@@ -499,6 +499,10 @@ class Financeiro extends Model
      */
     public function criar(array $dados): int
     {
+        if (empty($_SESSION['chave']) && empty($dados['chave'])) {
+            throw new \InvalidArgumentException('Empresa do lançamento não identificada.');
+        }
+
         $parcela = !empty($dados['parcela']) ? (int) $dados['parcela'] : 0;
         $totalParcelasLancamento = !empty($dados['total_parcelas']) ? (int) $dados['total_parcelas'] : 0;
         $pago = $dados['pago'] ?? 'N';
@@ -517,7 +521,6 @@ class Financeiro extends Model
         }
 
         $dadosInsert = [
-                'chave' => $dados['chave'],
                 'sequencia' => $dados['sequencia'] ?? null,
                 'codigo' => $dados['codigo'] ?? null,
                 'id_matriz_filial' => !empty($dados['id_matriz_filial']) ? (int) $dados['id_matriz_filial'] : null,
@@ -563,6 +566,11 @@ class Financeiro extends Model
             $dadosInsert['id_financeiro_taxa_origem'] = !empty($dados['id_financeiro_taxa_origem'])
                 ? (int) $dados['id_financeiro_taxa_origem']
                 : null;
+        }
+
+        // O QueryBuilder injeta a chave da sessão. Rotas públicas podem operar sem sessão.
+        if (empty($_SESSION['chave'])) {
+            $dadosInsert['chave'] = $dados['chave'];
         }
 
         $id = $this->qb->table('financeiro')->insert($dadosInsert);

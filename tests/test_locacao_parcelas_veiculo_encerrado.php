@@ -111,7 +111,7 @@ try {
         $quantidade = $id === 900001 ? 3 : 1;
         $geradas = $model->gerarParcelas($id, ['quantidade' => $quantidade] + $dadosGeracao, $chave);
         $assert(count($geradas) === $quantidade, "Quantidade de parcelas geradas para {$id}");
-        $avulso = $model->adicionarParcela($id, $dadosAvulsa, $chave);
+        $avulso = $model->adicionarParcela($id, $dadosAvulsa);
         foreach ([...$geradas, $avulso] as $financeiroId) {
             $assert((int) $buscar($financeiroId)['id_plano_de_conta'] === 801, 'Receita de locação na geração e avulsa');
             $valor = $buscar($financeiroId)['id_veiculo'];
@@ -120,7 +120,7 @@ try {
     }
     foreach ([900004, 900005, 900006] as $id) {
         $bloqueia(fn() => $model->gerarParcelas($id, $dadosGeracao, $chave), "Geracao bloqueia historico invalido/ausente de {$id}");
-        $bloqueia(fn() => $model->adicionarParcela($id, $dadosAvulsa, $chave), "Avulsa bloqueia historico invalido/ausente de {$id}");
+        $bloqueia(fn() => $model->adicionarParcela($id, $dadosAvulsa), "Avulsa bloqueia historico invalido/ausente de {$id}");
         $assert((int) $db->query("SELECT COUNT(*) FROM financeiro WHERE id_locacao = {$id}")->fetch_row()[0] === 0, 'Falha nao grava parcelas');
     }
     $bloqueia(fn() => $model->calcularTotaisResumo(900005), 'Calculo rejeita finalizada com vinculo sem veiculo antes de atualizar totais');
@@ -128,7 +128,7 @@ try {
     // Substituicao: novas parcelas usam o ultimo veiculo; as antigas preservam o primeiro.
     $anterior = (int) $db->query('SELECT MIN(id) FROM financeiro WHERE id_locacao = 900002')->fetch_row()[0];
     $vinculo(900002, 2, '2026-10-25 12:00:00', $chave, '2026-10-25 10:00:00');
-    $nova = $model->adicionarParcela(900002, $dadosAvulsa + ['id_plano_de_conta' => 802], $chave);
+    $nova = $model->adicionarParcela(900002, $dadosAvulsa + ['id_plano_de_conta' => 802]);
     $assert((int) $buscar($nova)['id_plano_de_conta'] === 802, 'Avulsa respeita a receita selecionada');
     $assert((int) $buscar($anterior)['id_veiculo'] === 1 && (int) $buscar($nova)['id_veiculo'] === 2, 'Substituicao preserva parcelas antigas e vincula novas ao ultimo veiculo');
     $db->query("UPDATE financeiro SET pago = 'S', data_pago = '2026-10-24' WHERE id = {$nova}");

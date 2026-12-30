@@ -2002,10 +2002,15 @@ class LocacoesController
     public function adicionarParcela(Request $request, int $id): void
     {
         try {
+            if (!Auth::chave()) {
+                Response::json(['success' => false, 'message' => $this->apiMessage('access_denied')], 403);
+                return;
+            }
+
             $locacaoModel = new Locacao();
             $locacao = $locacaoModel->buscarPorId($id);
 
-            if (!$locacao || $locacao['chave'] !== Auth::chave()) {
+            if (!$locacao) {
                 Response::json(['success' => false, 'message' => $this->apiMessage('rental_not_found')], 404);
                 return;
             }
@@ -2036,7 +2041,7 @@ class LocacoesController
             }
 
             (new Financeiro())->validarPagamentoAvulso($dados);
-            $idParcela = $locacaoModel->adicionarParcela($id, $dados, $chave);
+            $idParcela = $locacaoModel->adicionarParcela($id, $dados);
 
             $acaoLog = $tipoLancamento === 'avaria'
                 ? 'adicionou cobrança de avaria na locacao'
